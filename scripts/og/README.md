@@ -17,4 +17,9 @@ npm install
 npm run render
 ```
 
-Requires Google Chrome (`/usr/bin/google-chrome-stable`) and `ffmpeg`.
+Requires Chrome/Chromium and `ffmpeg`.
+
+Optional env:
+
+- `OG_ARTIFACTS` — writable dir for preview poster/GIF copies (defaults to `/opt/cursor/artifacts` when writable, otherwise `scripts/og/.artifacts`)
+- `OG_CHROME` — Chrome executable path (default `/usr/bin/google-chrome-stable`)

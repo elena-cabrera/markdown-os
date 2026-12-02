@@ -6,24 +6,53 @@
  *   node scripts/og/render_og_video.mjs
  */
 import { spawn } from "node:child_process";
-import { mkdir, rm, writeFile, copyFile, access } from "node:fs/promises";
+import { mkdir, rm, writeFile, copyFile, access, constants as fsConstants } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { extname, join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "../..");
-const COMPOSITION = join(__dirname, "og-composition.html");
 const OUT_DIR = join(ROOT, "site", "images");
 const WORK_DIR = join(__dirname, ".frames");
-const ARTIFACTS = "/opt/cursor/artifacts";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
 const FPS = 30;
 const DURATION = 7;
 const TOTAL_FRAMES = FPS * DURATION;
+
+/**
+ * Resolve a writable preview/artifact directory.
+ *
+ * Prefers `OG_ARTIFACTS` when set, then Cursor's `/opt/cursor/artifacts` when
+ * writable, otherwise a repo-local `.artifacts` folder (never requires root).
+ *
+ * Returns:
+ * - string: Absolute path to a writable artifacts directory.
+ */
+async function resolveArtifactsDir() {
+  const candidates = [
+    process.env.OG_ARTIFACTS,
+    "/opt/cursor/artifacts",
+    join(__dirname, ".artifacts"),
+    join(tmpdir(), "markdown-os-og-artifacts"),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    try {
+      await mkdir(candidate, { recursive: true });
+      await access(candidate, fsConstants.W_OK);
+      return candidate;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  throw new Error("No writable OG artifacts directory found");
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -69,18 +98,19 @@ async function startStaticServer(rootDir) {
 }
 
 async function main() {
+  const artifactsDir = await resolveArtifactsDir();
   await mkdir(OUT_DIR, { recursive: true });
-  await mkdir(WORK_DIR, { recursive: true });
-  await mkdir(ARTIFACTS, { recursive: true });
   await rm(WORK_DIR, { recursive: true, force: true });
   await mkdir(WORK_DIR, { recursive: true });
 
   const { server, port } = await startStaticServer(ROOT);
   const pageUrl = `http://127.0.0.1:${port}/scripts/og/og-composition.html`;
   console.log(`Serving composition at ${pageUrl}`);
+  console.log(`Preview artifacts → ${artifactsDir}`);
 
+  const chromePath = process.env.OG_CHROME || "/usr/bin/google-chrome-stable";
   const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome-stable",
+    executablePath: chromePath,
     headless: true,
     args: ["--font-render-hinting=none", "--disable-lcd-text"],
   });
@@ -117,11 +147,14 @@ async function main() {
   const posterSrc = join(WORK_DIR, `frame-${String(posterIdx).padStart(4, "0")}.png`);
   const ogImage = join(OUT_DIR, "og-image.png");
   await copyFile(posterSrc, ogImage);
-  await copyFile(posterSrc, join(ARTIFACTS, "og_poster.png"));
+  await copyFile(posterSrc, join(artifactsDir, "og_poster.png"));
 
   // First + editor frames for review
-  await copyFile(join(WORK_DIR, "frame-0000.png"), join(ARTIFACTS, "og_frame_start.png"));
-  await copyFile(join(WORK_DIR, `frame-${String(Math.round(4.8 * FPS)).padStart(4, "0")}.png`), join(ARTIFACTS, "og_frame_editor.png"));
+  await copyFile(join(WORK_DIR, "frame-0000.png"), join(artifactsDir, "og_frame_start.png"));
+  await copyFile(
+    join(WORK_DIR, `frame-${String(Math.round(4.8 * FPS)).padStart(4, "0")}.png`),
+    join(artifactsDir, "og_frame_editor.png"),
+  );
 
   await browser.close();
   server.close();
@@ -152,8 +185,8 @@ async function main() {
     mp4Out,
   ]);
 
-  // Preview GIF (scaled, lower fps) for PR
-  const gifOut = join(ARTIFACTS, "og_video_preview.gif");
+  // Preview GIF (scaled, lower fps) for PR / local review
+  const gifOut = join(artifactsDir, "og_video_preview.gif");
   console.log("Encoding preview GIF…");
   await run("ffmpeg", [
     "-y",
@@ -166,12 +199,10 @@ async function main() {
     gifOut,
   ]);
 
-  // Also copy MP4 to artifacts
-  await copyFile(mp4Out, join(ARTIFACTS, "og_video.mp4"));
+  await copyFile(mp4Out, join(artifactsDir, "og_video.mp4"));
 
-  // Write a tiny manifest for verification
   await writeFile(
-    join(ARTIFACTS, "og_render_manifest.json"),
+    join(artifactsDir, "og_render_manifest.json"),
     JSON.stringify(
       {
         width: WIDTH,
@@ -182,20 +213,19 @@ async function main() {
         mp4: mp4Out,
         image: ogImage,
         gif: gifOut,
+        artifactsDir,
       },
       null,
       2,
     ),
   );
 
-  // Size check
   const { stat } = await import("node:fs/promises");
   const mp4Stat = await stat(mp4Out);
   console.log(`Done. MP4 ${(mp4Stat.size / (1024 * 1024)).toFixed(2)} MB → ${mp4Out}`);
   console.log(`OG image → ${ogImage}`);
   console.log(`Preview GIF → ${gifOut}`);
 
-  // Cleanup frames to keep repo clean (frames are temp)
   await rm(WORK_DIR, { recursive: true, force: true });
 }
 
