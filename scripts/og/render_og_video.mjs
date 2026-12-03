@@ -142,8 +142,8 @@ async function main() {
     if (i % 30 === 0) console.log(`  frame ${i}/${TOTAL_FRAMES}`);
   }
 
-  // Mid-loop poster frame (~ editor reveal)
-  const posterIdx = Math.round(5.0 * FPS);
+  // Strong still: app fully populated, mid-hold before scroll settles back
+  const posterIdx = Math.round(4.5 * FPS);
   const posterSrc = join(WORK_DIR, `frame-${String(posterIdx).padStart(4, "0")}.png`);
   const ogImage = join(OUT_DIR, "og-image.png");
   await copyFile(posterSrc, ogImage);

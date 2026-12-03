@@ -7,7 +7,7 @@ Generates the looping Open Graph preview used by the landing page:
 
 ## Concept
 
-**CLI → editor:** type `markdown-os open notes.md` in a terminal card, then crossfade into the WYSIWYG editor with live markdown/code preview. Matches landing typography (Inter + JetBrains Mono) and palette.
+**Desktop app window:** macOS-style chrome around the real editor UI (sidebar, tabs, rendered markdown, checklist, code block, floating toolbar). Subtle live checklist + ease-out scroll; no terminal/CLI. Matches landing Inter / JetBrains Mono and palette.
 
 ## Render
 
