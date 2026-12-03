@@ -1,0 +1,11 @@
+{
+  "name": "markdown-os-og-render",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render_og_video.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.55.0"
+  }
+}

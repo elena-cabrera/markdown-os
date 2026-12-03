@@ -34,3 +34,6 @@ landing.html
 # node_modules
 desktop/node_modules/
 site/node_modules/
+scripts/og/node_modules/
+scripts/og/.frames/
+scripts/og/.artifacts/
