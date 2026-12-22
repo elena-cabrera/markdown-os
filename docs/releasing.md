@@ -28,9 +28,9 @@ Every action is pinned to a full commit SHA with its version in a comment; Depen
   covers the core and the CLI; macOS and Windows add the desktop app with all features.
 - **desktop**: builds the real installers (universal DMG on `macos-26-intel`, x64 NSIS setup on
   `windows-2025`), then `node scripts/desktop-release.ts` checks them: installer under 20 MiB, app
-  under 40 MiB, no end-to-end test hooks in the shipped binary and, on macOS,
-  `codesign --verify --deep --strict` and `lipo -verify_arch x86_64 arm64` on the app as built and
-  as found inside the DMG. `pnpm test:desktop` then runs the smoke suite against the app built with
+  under 40 MiB, no end-to-end test hooks in the shipped binary, the app starts (five launches,
+  whose times it prints but never judges) and, on macOS, `codesign --verify --deep --strict` and
+  `lipo -verify_arch x86_64 arm64` on the app as built and as found inside the DMG. `pnpm test:desktop` then runs the smoke suite against the app built with
   its test hooks. The installers are kept as artifacts for 7 days.
 - **wheels**: macOS universal2, Windows x64, Linux x64 and arm64 (manylinux 2.28) and the sdist;
   each wheel is installed and `scripts/smoke-cli.py` runs the command and loads the served editor.

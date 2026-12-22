@@ -3,9 +3,9 @@
  * cargo target directory, then copies its installer to dist/installers under the stable name
  * the site's /download links expect. Pass the same `--target` as the build.
  *
- * Checks: installer and app sizes; no end-to-end test hooks in the shipped binaries; on macOS,
- * the signature (`codesign --verify --deep --strict`) and architectures (`lipo`) of the app,
- * both as built and as copied out of the DMG.
+ * Checks: installer and app sizes; no end-to-end test hooks in the shipped binaries; the app
+ * starts; on macOS, the signature (`codesign --verify --deep --strict`) and architectures
+ * (`lipo`) of the app, both as built and as copied out of the DMG.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
+import { checkStarts } from "./desktop-launch.ts";
 import { currentVersion, ROOT } from "./versions.ts";
 
 const MIB = 1024 * 1024;
@@ -106,29 +107,37 @@ function checkDmgContents(dmg: string, appName: string, universal: boolean): voi
   }
 }
 
-function macos(bundle: string): { installer: string; stableName: string } {
+interface Build {
+  executable: string;
+  installer: string;
+  stableName: string;
+}
+
+function macos(bundle: string): Build {
   const universal = triple === "universal-apple-darwin";
   const app = join(bundle, "macos/Markdown-OS.app");
   const dmg = versioned(join(bundle, "dmg"), ".dmg");
   checkSize("Installed app", app, BUDGET.app);
   checkMacApp(app, universal);
   checkDmgContents(dmg, basename(app), universal);
-  return { installer: dmg, stableName: `markdown-os-macos-${arch}.dmg` };
+  const executable = join(app, "Contents/MacOS/Markdown-OS");
+  return { executable, installer: dmg, stableName: `markdown-os-macos-${arch}.dmg` };
 }
 
-function windows(release: string, bundle: string): { installer: string; stableName: string } {
-  const exe = join(release, "Markdown-OS.exe");
-  checkSize("App executable", exe, BUDGET.app);
-  checkNoTestHooks([exe]);
+function windows(release: string, bundle: string): Build {
+  const executable = join(release, "Markdown-OS.exe");
+  checkSize("App executable", executable, BUDGET.app);
+  checkNoTestHooks([executable]);
   const setup = versioned(join(bundle, "nsis"), "-setup.exe");
-  return { installer: setup, stableName: `markdown-os-windows-${arch}-setup.exe` };
+  return { executable, installer: setup, stableName: `markdown-os-windows-${arch}-setup.exe` };
 }
 
 const release = join(targetDir(), ...(triple ? [triple] : []), "release");
 const bundle = join(release, "bundle");
-const { installer, stableName } =
+const { executable, installer, stableName } =
   process.platform === "darwin" ? macos(bundle) : windows(release, bundle);
 checkSize("Installer", installer, BUDGET.installer);
+await checkStarts(executable);
 const dest = join(ROOT, "dist/installers");
 mkdirSync(dest, { recursive: true });
 copyFileSync(installer, join(dest, stableName));
