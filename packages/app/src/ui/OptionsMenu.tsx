@@ -1,5 +1,5 @@
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { Chevron } from "./icons.tsx";
 import { OptionsMenuItems } from "./lazy-parts.ts";
 
@@ -9,13 +9,25 @@ export function OptionsMenu() {
   const anchor = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  // A layout effect, so Esc pressed right after the click already finds the listener.
+  useLayoutEffect(() => {
     if (!open.value) return;
     const outside = (event: Event) => {
       if (!anchor.current?.contains(event.target as Node)) open.value = false;
     };
+    // Esc from anywhere; inside the menu its own handlers (theme list first) take it.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        open.value = false;
+        if (anchor.current?.contains(document.activeElement)) toggle.current?.focus();
+      }
+    };
     document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", onEscape);
+    };
   }, [open.value]);
 
   const close = (refocus: boolean) => {

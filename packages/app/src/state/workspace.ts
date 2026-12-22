@@ -4,6 +4,7 @@ import { pastedImageName } from "../lib/file-names.ts";
 import {
   basename,
   dirname,
+  hasNoStem,
   isMarkdownPath,
   isWithin,
   joinPath,
@@ -528,6 +529,10 @@ export class Workspace {
     const trimmed = name.trim();
     if (!trimmed) return;
     const path = withMarkdownExtension(trimmed);
+    if (hasNoStem(path)) {
+      this.deps.prompts.error("Could not create file", "File name must not be empty or only dots.");
+      return;
+    }
     try {
       await this.deps.platform.createDoc(path, "");
     } catch (error) {
@@ -595,10 +600,11 @@ export class Workspace {
       await this.refreshFiles();
       return;
     }
-    this.status.saved("Markdown imported");
     await this.refreshFiles();
     const [first] = imported;
     if (first) await this.open(first);
+    // Opening says "Loaded"; the import is the news. A failed open keeps its own status.
+    if (!first || this.find(first)) this.status.saved("Markdown imported");
   }
 
   private async replaceOpenWith(file: File): Promise<void> {

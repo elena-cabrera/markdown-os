@@ -327,5 +327,8 @@ for (const theme of THEMES) {
     for (const [name, locator] of Object.entries(text)) {
       expect(await contrastOf(locator), `${name} in ${theme}`).toBeGreaterThanOrEqual(4.5);
     }
+    await page.getByRole("button", { name: "New file" }).click();
+    const create = page.getByRole("dialog").getByRole("button", { name: "Create" });
+    expect(await contrastOf(create), `primary button in ${theme}`).toBeGreaterThanOrEqual(4.5);
   });
 }

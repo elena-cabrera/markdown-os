@@ -164,6 +164,18 @@ describe("WebPlatform", () => {
     expect((await web.readDoc("archive/sub/b.md")).text).toBe("B");
   });
 
+  it("keeps revisions across a rename, so a tab saves to the new path without a conflict", async () => {
+    const web = platform(new IDBFactory());
+    await web.boot();
+    const file = await web.createDoc("A.md", "A");
+    const nested = await web.createDoc("alpha/y.MD", "Y");
+    await web.rename("A.md", "Aa.md");
+    await web.rename("alpha", "beta");
+    await web.writeDoc("Aa.md", "A2", file.revision);
+    await web.writeDoc("beta/y.MD", "Y2", nested.revision);
+    expect((await web.readDoc("beta/y.MD")).text).toBe("Y2");
+  });
+
   it("refuses renames that hide a file or overwrite another", async () => {
     const web = platform(new IDBFactory());
     await web.boot();

@@ -30,6 +30,18 @@ each keystroke converts the whole page back to markdown, twice.
 | Site | Static, prebuilt, no client-side GitHub API calls |
 | Signing | Ad-hoc on macOS, unsigned on Windows until there are certificates. The downloads page explains the first launch |
 
+## Behaviour that differs from v1 on purpose
+
+| Area | v1 | v2 | Why |
+|---|---|---|---|
+| CLI warning for a non-loopback `--host` | "...exposes your files to the network without authentication." | "Anyone on the network who gets the link can read and change these files." | v2 requires a per-run token, so "without authentication" would be false |
+| `?runtime=web` on the CLI page | Forced browser storage | Removed | `markdown-os web` serves the editor with browser storage |
+| Code blocks | Edit button and an "Edit code block" modal (Language, Source) | Code is edited in place; the language label opens "Code block language". Copy and Remove are kept | The block is part of the document: undo, find and the caret work inside it |
+| PDF on web and CLI | html2pdf screenshots, then "PDF exported" | The browser's print dialog; the status goes back to what it was | Vector output. The dialog does not say whether a PDF was saved |
+| Import on the web | File System Access picker, then an `<input>` where it is missing | The `<input>` everywhere | Files are copied into browser storage, so the picker adds nothing: same dialog, one path to test |
+| Landing buttons | "Try online" first | The visitor's installer first on macOS and Windows, the web app beside it | The desktop app is the main product; everyone else gets the web app first |
+| Theme colours | v1 tokens | v1 tokens, except text below WCAG AA (listed in `packages/app/src/styles/themes.css`) | Readable text in every theme |
+
 ## Stages
 
 0. **Foundations.** Monorepo, contracts (`schema.ts`, `types.ts`, `platform/types.ts`), tooling.

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { clickAfter, type Harness, setup, type } from "./harness.ts";
+import { clickAfter, clickBefore, type Harness, setup, type } from "./harness.ts";
 
 let h: Harness;
 afterEach(() => h?.destroy());
@@ -30,6 +30,18 @@ function button(label: string): HTMLElement {
 }
 
 describe("tables", () => {
+  it("ArrowUp from below a table enters its last row, with no gap cursor between cells", async () => {
+    h = setup("x\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nbelow\n");
+    await h.editor.preload();
+    await clickBefore(h, "below");
+    await type("{ArrowUp}");
+    expect(h.editor.session?.state.selection.toJSON().type).toBe("text");
+    await type("Z");
+    expect(rows()).toHaveLength(2);
+    expect(rows().every((cells) => cells.length === 2)).toBe(true);
+    expect(rows()[1]?.join("")).toContain("Z");
+  });
+
   it("Tab selects the next cell's text and adds a row after the last one", async () => {
     h = setup(table);
     await h.editor.preload();

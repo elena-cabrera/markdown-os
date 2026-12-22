@@ -1,5 +1,9 @@
 /*
- * Theme tokens. Values come from v1 (styles.css :root and themes.css) so the product looks the same.
+ * Theme tokens. Values come from v1 (styles.css :root and themes.css) so the product looks the same,
+ * except where v1 text fell below WCAG AA (4.5:1) on the theme's own backgrounds. Those tokens are
+ * the v1 hue made darker or lighter until it passes: nord-light --accent (v1 #5e81ac), --success
+ * (v1 #7a9f62) and --modal-primary (v1 #5e81ac); nord-dark --text-muted (v1 #a3adbf) and --accent
+ * (v1 #88c0d0); lofi --text-muted (v1 #888888).
  * --hl-* are code colours matching the highlight.js styles v1 used per theme:
  * github (light, nord-light), github-dark (dark), base16/dracula, nord (nord-dark), grayscale (lofi).
  */
@@ -373,8 +377,8 @@
   --modal-title: #2e3440;
   --modal-message: #4c566a;
   --modal-hint: #616f83;
-  --modal-primary: #5e81ac;
-  --modal-primary-hover: #6f93bf;
+  --modal-primary: #46648c;
+  --modal-primary-hover: #557399;
   --modal-danger: #bf616a;
   --modal-danger-hover: #d0717a;
   --modal-neutral: #d8dee9;

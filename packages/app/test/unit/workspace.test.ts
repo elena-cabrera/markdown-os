@@ -414,8 +414,17 @@ describe("file operations", () => {
     expect(workspace.files.value).toEqual(["ideas/today.md"]);
   });
 
+  it("refuses a new file name that is only dots, instead of creating ..md", async () => {
+    const { workspace, platform, prompts } = await startWorkspace({});
+    for (const name of [".", "..", ".md", "notes/."]) await workspace.createFile(name);
+    expect([...platform.files.keys()]).toEqual([]);
+    expect(prompts.errors).toHaveLength(4);
+    await workspace.createFile(".hidden");
+    expect(platform.text(".hidden.md")).toBe("");
+  });
+
   it("imports markdown files, asks before replacing one, and skips the rest", async () => {
-    const { workspace, platform, prompts } = await startWorkspace({ "a.md": "old" });
+    const { workspace, platform, prompts, status } = await startWorkspace({ "a.md": "old" });
     prompts.replaceAnswer = false;
     await workspace.importFiles([
       new File(["new"], "a.md"),
@@ -427,6 +436,7 @@ describe("file operations", () => {
     expect(platform.text("b.markdown")).toBe("fresh");
     expect(platform.files.has("image.png")).toBe(false);
     expect(workspace.active.value?.path.value).toBe("b.markdown");
+    expect(status.text).toBe("Markdown imported");
   });
 
   it("with one file open, an imported file replaces its text once confirmed", async () => {

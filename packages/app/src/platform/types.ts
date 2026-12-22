@@ -107,7 +107,8 @@ export interface Platform {
   openExternal(url: string): void;
   /**
    * Print or save as PDF. The caller has already put the printable document in the page
-   * (see `@media print`). Resolves to false when the user cancels.
+   * (see `@media print`). Resolves to true only when a PDF is known to be saved: false
+   * when the user cancels, or when the print dialog cannot tell (web, CLI).
    */
   exportPdf(suggestedName: string): Promise<boolean>;
 

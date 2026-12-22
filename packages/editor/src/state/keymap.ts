@@ -12,7 +12,7 @@ import { redo, undo } from "prosemirror-history";
 import { undoInputRule } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import type { Command } from "prosemirror-state";
+import { type Command, TextSelection } from "prosemirror-state";
 import { promptInsertLink } from "../commands/link.ts";
 import { commandFor } from "../commands/run.ts";
 import type { EditorContext } from "../context.ts";
@@ -79,6 +79,17 @@ const stayInList: Command = (state) => {
   return false;
 };
 
+/**
+ * Cmd+Left/Right on macOS end at the edge of the line. At the edge of the block ProseMirror
+ * would select the block beside it instead, so the next key would replace that block.
+ */
+const stayAtLineEdge =
+  (dir: "left" | "right"): Command =>
+  (state, _dispatch, view) =>
+    state.selection instanceof TextSelection &&
+    state.selection.empty &&
+    !!view?.endOfTextblock(dir);
+
 export function editorKeymap(context: EditorContext) {
   const keys: Record<string, Command> = {
     Enter: chainCommands(enterBesideBlock, exitCodeOnTripleEnter, enterInList),
@@ -115,5 +126,9 @@ export function editorKeymap(context: EditorContext) {
     "Mod-Shift-z": redo,
   };
   if (!isMac) keys["Mod-y"] = redo;
+  if (isMac) {
+    keys["Mod-ArrowRight"] = stayAtLineEdge("right");
+    keys["Mod-ArrowLeft"] = stayAtLineEdge("left");
+  }
   return [keymap(keys), keymap(baseKeymap)];
 }

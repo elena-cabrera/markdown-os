@@ -233,6 +233,8 @@ export const schema = new Schema({
     table_row: {
       content: "(table_cell | table_header)*",
       tableRole: "row",
+      // Cells are isolating textblocks, so the gaps between them would pass as gap cursor spots.
+      allowGapCursor: false,
       attrs: { sid },
       parseDOM: [{ tag: "tr" }],
       toDOM: () => ["tr", 0],

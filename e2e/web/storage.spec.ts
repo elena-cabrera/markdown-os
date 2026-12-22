@@ -80,7 +80,7 @@ test("Import adds markdown files and skips the rest", async ({ page }) => {
   ]);
 
   await expect(ui.block("h1", "Imported")).toBeVisible();
-  await expect(ui.status).toHaveText("Loaded");
+  await expect(ui.status).toHaveText("Markdown imported");
   await expect(ui.tree.getByRole("treeitem")).toHaveText(["imported.md", "Welcome.md"]);
   expect(await downloadActive(page)).toEqual({ name: "imported.md", text: "# Imported\r\n" });
 });

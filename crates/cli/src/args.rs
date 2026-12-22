@@ -81,40 +81,44 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, lexop
     match subcommand.as_str() {
         "open" => {
             let mut path = None;
-            let server = server_args(&mut parser, |value| {
+            let Some(server) = server_args(&mut parser, |value| {
                 if path.is_some() {
                     return Err(lexopt::Error::from("open takes one path"));
                 }
                 path = Some(PathBuf::from(value));
                 Ok(())
-            })?;
+            })?
+            else {
+                return Ok(Command::Help);
+            };
             let path = path.ok_or("open needs a path to a markdown file or a folder")?;
             Ok(Command::Open { path, server })
         }
         "web" => {
             let server = server_args(&mut parser, |value| Err(Arg::Value(value).unexpected()))?;
-            Ok(Command::Web { server })
+            Ok(server.map_or(Command::Help, |server| Command::Web { server }))
         }
         "example" => example_args(&mut parser),
         other => Err(format!("unknown command '{other}'").into()),
     }
 }
 
-/// `--host` and `--port`; positional values go to `on_value`.
+/// `--host` and `--port`; positional values go to `on_value`. `None` when help was asked for.
 fn server_args(
     parser: &mut Parser,
     mut on_value: impl FnMut(OsString) -> Result<(), lexopt::Error>,
-) -> Result<ServerArgs, lexopt::Error> {
+) -> Result<Option<ServerArgs>, lexopt::Error> {
     let mut server = ServerArgs::default();
     while let Some(arg) = parser.next()? {
         match arg {
+            Arg::Short('h') | Arg::Long("help") => return Ok(None),
             Arg::Long("host") => server.host = parser.value()?.string()?,
             Arg::Long("port") => server.port = parser.value()?.parse()?,
             Arg::Value(value) => on_value(value)?,
             other => return Err(other.unexpected()),
         }
     }
-    Ok(server)
+    Ok(Some(server))
 }
 
 fn example_args(parser: &mut Parser) -> Result<Command, lexopt::Error> {
@@ -123,6 +127,7 @@ fn example_args(parser: &mut Parser) -> Result<Command, lexopt::Error> {
     let mut force = false;
     while let Some(arg) = parser.next()? {
         match arg {
+            Arg::Short('h') | Arg::Long("help") => return Ok(Command::Help),
             Arg::Long("open") => open = true,
             Arg::Short('f') | Arg::Long("force") => force = true,
             Arg::Value(value) if output.is_none() => output = Some(PathBuf::from(value)),
@@ -206,6 +211,14 @@ mod tests {
     fn version_help_and_unknown_commands() {
         assert_eq!(parse_str(&["--version"]), Ok(Command::Version));
         assert_eq!(parse_str(&["-h"]), Ok(Command::Help));
+        for args in [
+            &["open", "--help"][..],
+            &["open", "notes", "-h"],
+            &["web", "--help"],
+            &["example", "--help"],
+        ] {
+            assert_eq!(parse_str(args), Ok(Command::Help), "{args:?}");
+        }
         assert!(parse_str(&["serve"]).is_err());
         assert!(parse_str(&["--bogus"]).is_err());
     }

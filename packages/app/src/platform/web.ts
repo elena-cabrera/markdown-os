@@ -189,12 +189,9 @@ export class WebPlatform implements Platform {
             store.delete(item.path);
             removed.push(item.path);
           }
+          // The content is unchanged, so the revision is too: open tabs keep saving to the new path.
           for (const item of matching) {
-            store.put({
-              ...item,
-              path: movedPath(item.path, source, target),
-              updatedAt: nextRevision(item.updatedAt),
-            });
+            store.put({ ...item, path: movedPath(item.path, source, target) });
           }
         }
       };
@@ -230,7 +227,10 @@ export class WebPlatform implements Platform {
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
-  /** The browser's print dialog, which offers "Save as PDF". Its file name comes from the title. */
+  /**
+   * The browser's print dialog, which offers "Save as PDF". Its file name comes from the title.
+   * The dialog does not say whether a PDF was saved, so this never claims one was.
+   */
   async exportPdf(suggestedName: string): Promise<boolean> {
     const title = document.title;
     document.title = suggestedName.replace(/\.pdf$/i, "");
@@ -239,7 +239,7 @@ export class WebPlatform implements Platform {
     } finally {
       document.title = title;
     }
-    return true;
+    return false;
   }
 }
 

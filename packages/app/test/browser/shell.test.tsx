@@ -142,6 +142,23 @@ describe("dialogs", () => {
 });
 
 describe("menus and find", () => {
+  test("Esc closes a menu opened with the mouse, wherever focus is", async () => {
+    await mountApp({ "a.md": "" });
+    await page.getByRole("treeitem", { name: "a.md" }).click();
+    await page.getByRole("button", { name: "Open options menu" }).click();
+    await expect.element(page.getByRole("menu", { name: "Options" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu", { name: "Options" })).not.toBeInTheDocument();
+
+    editorText().focus();
+    await page.getByRole("button", { name: "Text formatting", exact: true }).click();
+    await expect.element(page.getByRole("menu", { name: "Text formatting options" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect
+      .element(page.getByRole("menu", { name: "Text formatting options" }))
+      .not.toBeInTheDocument();
+  });
+
   test("theme list works from the keyboard and persists the choice", async () => {
     await mountApp({ "a.md": "" });
     await page.getByRole("button", { name: "Open options menu" }).click();

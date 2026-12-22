@@ -1,7 +1,7 @@
 import type { ActiveState, EditorCommand } from "@markdown-os/editor";
 import { useSignal } from "@preact/signals";
 import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { useApp } from "./app-context.ts";
 import {
   BoldIcon,
@@ -142,7 +142,8 @@ function TextFormatMenu({
   const open = useSignal(false);
   const anchor = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // A layout effect, so Esc pressed right after the click already finds the listener.
+  useLayoutEffect(() => {
     if (!open.value) return;
     const outside = (event: Event) => {
       if (!anchor.current?.contains(event.target as Node)) open.value = false;

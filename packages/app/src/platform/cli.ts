@@ -101,8 +101,8 @@ function createCliPlatform(boot: Boot): Platform {
       } finally {
         document.title = title;
       }
-      // The print dialog does not tell whether it was cancelled.
-      return true;
+      // The print dialog does not say whether a PDF was saved, so this never claims one was.
+      return false;
     },
     reveal: () => request<void>("POST", "/api/reveal"),
   };

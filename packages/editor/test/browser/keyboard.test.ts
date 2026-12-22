@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { isMac } from "../../src/ui/shortcuts.ts";
 import { clickAfter, clickBefore, type Harness, mod, setup, type } from "./harness.ts";
 
 let h: Harness;
@@ -193,4 +194,22 @@ describe("code blocks", () => {
     expect(gutter?.textContent).toBe("1\n2");
     expect(h.doc().firstChild?.textContent).toBe("one\ntwo");
   });
+});
+
+describe("line edges", () => {
+  it.skipIf(!isMac)(
+    "Cmd+Arrow at the edge of a line never selects the block beside it",
+    async () => {
+      h = setup("before\n\n$$\nx^2\n$$\n\nafter\n");
+      await clickAfter(h, "before");
+      await chord("{ArrowRight}", "Meta");
+      expect(h.editor.session?.state.selection.toJSON().type).toBe("text");
+      await press("1");
+      await clickBefore(h, "after");
+      await chord("{ArrowLeft}", "Meta");
+      expect(h.editor.session?.state.selection.toJSON().type).toBe("text");
+      await press("2");
+      expect(h.shape()).toMatch(/^doc\(paragraph\("before1"\), \w+.*, paragraph\("2after"\)\)$/);
+    },
+  );
 });

@@ -85,12 +85,12 @@ function header(path: string): Html {
 
 function footer(): Html {
   return html`<footer class="wrap foot">
-<p>Markdown-OS ${VERSION}. Free and open source under the Apache 2.0 licence. No account, and your documents never leave your device; page views are counted anonymously.</p>
+<p>Markdown-OS ${VERSION}. Free and open source under the Apache 2.0 license. No account, and your documents never leave your device; page views are counted anonymously.</p>
 <ul>
 <li><a href="/downloads">Downloads</a></li>
 <li><a href="${REPO_URL}">GitHub</a></li>
 <li><a href="${PYPI_URL}">PyPI</a></li>
-<li><a href="${LICENSE_URL}">Licence</a></li>
+<li><a href="${LICENSE_URL}">License</a></li>
 </ul>
 </footer>`;
 }

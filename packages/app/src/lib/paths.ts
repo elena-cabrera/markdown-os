@@ -24,6 +24,11 @@ export function withMarkdownExtension(name: string): string {
   return isMarkdownPath(name) ? name : `${name}.md`;
 }
 
+/** True when the file name before its extension is empty or only dots, as in `..md` from `.`. */
+export function hasNoStem(path: string): boolean {
+  return /^\.*$/.test(basename(path).replace(MARKDOWN_EXTENSION, ""));
+}
+
 /** True when `path` is `folder` itself or lies inside it. */
 export function isWithin(path: string, folder: string): boolean {
   return path === folder || path.startsWith(`${folder}/`);
