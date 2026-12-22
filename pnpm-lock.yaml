@@ -36,12 +36,6 @@ importers:
         specifier: 2.13.1
         version: 2.13.1
 
-  apps/site:
-    devDependencies:
-      sharp:
-        specifier: 0.35.6
-        version: 0.35.6(@types/node@24.19.5)
-
   packages/app:
     dependencies:
       '@markdown-os/editor':
@@ -118,6 +112,12 @@ importers:
       '@types/markdown-it':
         specifier: 14.2.0
         version: 14.2.0
+
+  site:
+    devDependencies:
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@24.19.5)
 
 packages:
 

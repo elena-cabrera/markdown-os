@@ -18,7 +18,7 @@ import { type Os, REPO, SITE_URL, STABLE_ASSET, VERSION } from "../src/product.t
 import { landingDownloads, loadReleases } from "../src/releases.ts";
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url));
-const repoDir = join(siteDir, "../..");
+const repoDir = join(siteDir, "..");
 const out = join(siteDir, "dist");
 const webApp = join(repoDir, "packages/app/dist/web");
 const fonts = join(repoDir, "packages/app/src/assets/fonts");
@@ -148,7 +148,7 @@ await writeFile(
 pages["app/index.html"] = await copyWebApp();
 
 const vercel = await readJson<VercelConfig & Parameters<typeof sitePolicy>[0]>(
-  join(repoDir, "vercel.json"),
+  join(siteDir, "vercel.json"),
 );
 const missing = missingHashes(sitePolicy(vercel), pages);
 if (missing.length > 0) {

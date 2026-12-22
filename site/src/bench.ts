@@ -176,7 +176,7 @@ async function readResults(url: URL): Promise<Results | null> {
 }
 
 export async function loadSpeed(releases: Release[], version: string): Promise<Speed | null> {
-  const dir = new URL("../../../bench/results/", import.meta.url);
+  const dir = new URL("../../bench/results/", import.meta.url);
   const [before, after] = await Promise.all([
     readResults(new URL("v1.json", dir)),
     readResults(new URL("v2.json", dir)),

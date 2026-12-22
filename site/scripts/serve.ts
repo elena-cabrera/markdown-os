@@ -18,9 +18,7 @@ interface VercelConfig {
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url));
 const root = join(siteDir, "dist");
-const config = JSON.parse(
-  await readFile(join(siteDir, "../../vercel.json"), "utf8"),
-) as VercelConfig;
+const config = JSON.parse(await readFile(join(siteDir, "vercel.json"), "utf8")) as VercelConfig;
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

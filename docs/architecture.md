@@ -10,7 +10,7 @@ packages/app      The application: tabs, file tree, dialogs, themes, saving. One
 crates/core       Workspace on disk: listing, reading, atomic writes, watching, images. No UI, no async runtime.
 crates/cli        `markdown-os` command: local HTTP server around crates/core. Published to PyPI and as a binary.
 apps/desktop      Tauri shell around crates/core: windows, menus, dialogs, PDF.
-apps/site         Landing and downloads pages. Its build also contains the web app under /app.
+site              Landing and downloads pages. Its build also contains the web app under /app.
 e2e               Playwright tests against the web build and against the CLI (real files on disk).
 bench             Benchmarks. `bench/results/v1.json` holds the numbers of the previous version.
 ```

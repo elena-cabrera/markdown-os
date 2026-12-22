@@ -19,7 +19,7 @@ import type { ImageManifest } from "../src/images.ts";
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url));
 const imagesDir = join(siteDir, "images");
-const binary = process.argv[2] ?? join(siteDir, "../../target/release/markdown-os");
+const binary = process.argv[2] ?? join(siteDir, "../target/release/markdown-os");
 
 type Scheme = "light" | "dark";
 
@@ -151,7 +151,7 @@ async function encode(png: Buffer, name: string, widths: number[]): Promise<Imag
 /** The 1200x630 card that links to the site show: the name over the light editor capture. */
 async function writeOgImage(browser: Browser, editor: Buffer): Promise<void> {
   const font = await readFile(
-    join(siteDir, "../../packages/app/src/assets/fonts/inter/inter-latin-600-normal.woff2"),
+    join(siteDir, "../packages/app/src/assets/fonts/inter/inter-latin-600-normal.woff2"),
   );
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.setContent(`<style>

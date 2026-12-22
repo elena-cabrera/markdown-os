@@ -30,7 +30,7 @@ function packageJsons(): string[] {
       .map((entry) => `${dir}/${entry.name}/package.json`)
       .filter((file) => existsSync(join(ROOT, file))),
   );
-  return ["package.json", ...nested];
+  return ["package.json", "site/package.json", ...nested];
 }
 
 /** Names of the Cargo workspace members, whose entries in Cargo.lock carry the version too. */

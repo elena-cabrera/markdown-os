@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm build:web",
-  "outputDirectory": "apps/site/dist",
+  "buildCommand": "pnpm -w build:web",
+  "outputDirectory": "dist",
   "cleanUrls": true,
   "redirects": [
     { "source": "/downloads.html", "destination": "/downloads", "permanent": true },

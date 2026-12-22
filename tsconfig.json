@@ -23,7 +23,7 @@
     "packages/*/src",
     "packages/*/test",
     "packages/*/*.ts",
-    "apps/site",
+    "site",
     "e2e",
     "bench",
     "scripts/*.ts",

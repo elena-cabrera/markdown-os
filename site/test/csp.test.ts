@@ -20,7 +20,7 @@ test("a changed inline script is reported until its hash is in script-src", () =
 });
 
 test("vercel.json sends a policy without unsafe-inline or unsafe-eval scripts", () => {
-  const config = JSON.parse(readFileSync(new URL("../../../vercel.json", import.meta.url), "utf8"));
+  const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   const scriptSrc = sitePolicy(config)
     .split(";")
     .find((directive) => directive.trim().startsWith("script-src"));

@@ -13,7 +13,7 @@
       "!**/*.md",
       "!packages/editor/test/corpus",
       "!bench/results",
-      "!apps/site/images/manifest.json",
+      "!site/images/manifest.json",
       "!pnpm-lock.yaml"
     ]
   },

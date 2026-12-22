@@ -1,5 +1,5 @@
 /**
- * Checks the built site in apps/site/dist (run `pnpm build:web` first):
+ * Checks the built site in site/dist (run `pnpm build:web` first):
  * - the web app's entry, the JavaScript and CSS its index.html loads, stays within budget;
  * - the landing's first view (HTML, preloaded fonts, eager image) stays within budget;
  * - every same-site link, source and CSS url() resolves, the way vercel.json serves the site.
@@ -10,7 +10,7 @@ import { join, posix, relative, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { ROOT } from "./versions.ts";
 
-const DIST = join(ROOT, "apps/site/dist");
+const DIST = join(ROOT, "site/dist");
 const KIB = 1024;
 const BUDGETS = {
   /** Script parsed before the editor can start: the v2 plan's "< 500 KB at start". */
@@ -103,7 +103,7 @@ function served(path: string): string | undefined {
 }
 
 function checkLinks(problems: string[]): number {
-  const vercel = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8")) as {
+  const vercel = JSON.parse(readFileSync(join(ROOT, "site/vercel.json"), "utf8")) as {
     redirects?: { source: string }[];
   };
   const redirects = new Set(vercel.redirects?.map((redirect) => redirect.source));
@@ -130,7 +130,7 @@ function checkLinks(problems: string[]): number {
 }
 
 if (!existsSync(join(DIST, "app/index.html"))) {
-  console.error("No site build in apps/site/dist. Run pnpm build:web first.");
+  console.error("No site build in site/dist. Run pnpm build:web first.");
   process.exit(1);
 }
 const problems: string[] = [];

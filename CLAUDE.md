@@ -21,7 +21,7 @@ The editor never rewrites what the user did not touch: saved bytes equal the ori
 | `crates/core` | Workspace access: path checks, listing, atomic writes, watcher, images. |
 | `crates/cli` | `markdown-os` binary (axum). `build.rs` embeds `packages/app/dist/cli`, so build the bundle first. |
 | `apps/desktop/src-tauri` | Desktop app (`markdown-os-desktop` crate). The `e2e` feature adds the test hooks `e2e/desktop` drives; release builds never enable it, and CI checks the shipped binary for them. |
-| `apps/site` | Landing and downloads pages; its build also holds the web app under `/app`. |
+| `site` | Landing and downloads pages; its build also holds the web app under `/app`. |
 | `e2e` | Playwright end-to-end tests (`playwright.config.ts` at the root) and the desktop smoke suite (`e2e/desktop`). |
 | `scripts` | Repository hygiene, version bump, site budgets, release checks (see `docs/releasing.md`). |
 | `.github` | CI, release, PyPI publishing and nightly fuzz workflows. |
