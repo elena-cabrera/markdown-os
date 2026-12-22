@@ -1,0 +1,118 @@
+/**
+ * Everything the app needs from the machine it runs on. Three implementations:
+ *  - desktop.ts: Tauri commands and events (real files)
+ *  - cli.ts: HTTP + server-sent events against the local `markdown-os` server (real files)
+ *  - web.ts: IndexedDB in the browser
+ *
+ * Paths are workspace-relative POSIX paths unless stated otherwise.
+ */
+export type PlatformKind = "desktop" | "cli" | "web";
+export type Os = "macos" | "windows" | "linux" | "other";
+
+/** `empty`: nothing open. `file`: a single document. `folder`: a directory. `browser`: IndexedDB. */
+export type WorkspaceKind = "empty" | "file" | "folder" | "browser";
+
+export interface Workspace {
+  kind: WorkspaceKind;
+  /** Absolute path of the folder or file. Null for `empty` and `browser`. */
+  location: string | null;
+  /** The document of a `file` workspace. */
+  file: string | null;
+}
+
+export interface Doc {
+  path: string;
+  /** Exact file content: BOM and line endings included. */
+  text: string;
+  /** Opaque version of the content on disk. */
+  revision: string;
+}
+
+export interface Boot {
+  workspace: Workspace;
+  /** Sorted list of markdown files. Null when it still has to be requested with `listFiles`. */
+  files: string[] | null;
+  /** The document to show first, when it is already known. */
+  doc: Doc | null;
+  appVersion: string;
+  os: Os;
+}
+
+export type PlatformErrorCode =
+  | "not-found"
+  | "exists"
+  | "conflict"
+  | "invalid-path"
+  | "not-utf8"
+  | "too-large"
+  | "unsupported"
+  | "io";
+
+export class PlatformError extends Error {
+  readonly code: PlatformErrorCode;
+  constructor(code: PlatformErrorCode, message: string) {
+    super(message);
+    this.name = "PlatformError";
+    this.code = code;
+  }
+}
+
+export type PlatformEvent =
+  /** A document changed on disk, and not because of `writeDoc`. */
+  | { type: "doc-changed"; path: string }
+  | { type: "doc-removed"; path: string }
+  /** Files were added, removed or renamed. */
+  | { type: "files-changed" }
+  /** The OS asked to open a file or folder. Save first, then call `openPath`. */
+  | { type: "open-path"; path: string }
+  /** A native menu item. */
+  | { type: "menu"; command: "open" | "close-workspace" | "undo" | "redo" }
+  /** The window wants to close. Save, then call `finishClose`. */
+  | { type: "close-requested" }
+  /** Live sync with the local server went away or came back. */
+  | { type: "connection"; online: boolean };
+
+export interface Platform {
+  readonly kind: PlatformKind;
+
+  boot(): Promise<Boot>;
+  subscribe(listener: (event: PlatformEvent) => void): () => void;
+
+  listFiles(): Promise<string[]>;
+  readDoc(path: string): Promise<Doc>;
+  /**
+   * Write atomically. Fails with `conflict` when the file no longer matches `baseRevision`;
+   * pass null to overwrite whatever is there. Returns the new revision.
+   */
+  writeDoc(path: string, text: string, baseRevision: string | null): Promise<string>;
+  /** Fails with `exists`. Creates parent folders. */
+  createDoc(path: string, text: string): Promise<Doc>;
+  rename(from: string, to: string): Promise<void>;
+  deleteDoc(path: string): Promise<void>;
+
+  /** Store an image for `docPath` and return the `src` to put in the markdown. */
+  saveImage(docPath: string, name: string, data: Blob): Promise<string>;
+  /** URL that displays `src` as seen from `docPath`. Synchronous: used while rendering. */
+  imageUrl(docPath: string, src: string): string;
+
+  openExternal(url: string): void;
+  /**
+   * Print or save as PDF. The caller has already put the printable document in the page
+   * (see `@media print`). Resolves to false when the user cancels.
+   */
+  exportPdf(suggestedName: string): Promise<boolean>;
+
+  /** Desktop: native picker. Resolves to an absolute path, or null when cancelled. */
+  pickPath?(): Promise<string | null>;
+  /** Desktop: replace the workspace. */
+  openPath?(absolutePath: string): Promise<Boot>;
+  closeWorkspace?(): Promise<Boot>;
+  /** CLI: show the workspace in Finder / Explorer. */
+  reveal?(): Promise<void>;
+  /** Desktop: a newer release than the running one, or null. */
+  checkForUpdate?(): Promise<{ version: string; url: string } | null>;
+  /** Desktop: the first frame is painted, the window can be shown. */
+  ready?(): void;
+  /** Desktop: answer to `close-requested`. */
+  finishClose?(): void;
+}

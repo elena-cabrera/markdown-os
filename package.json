@@ -1,0 +1,33 @@
+{
+  "name": "markdown-os",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Fast, local-first WYSIWYG Markdown editor for macOS, Windows and the web",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "pnpm --filter @markdown-os/app dev",
+    "dev:site": "pnpm --filter @markdown-os/site dev",
+    "dev:desktop": "pnpm --filter @markdown-os/desktop dev",
+    "build:web": "pnpm --filter @markdown-os/app build:web && pnpm --filter @markdown-os/site build",
+    "build:cli": "pnpm --filter @markdown-os/app build:cli",
+    "build:desktop": "pnpm --filter @markdown-os/desktop build",
+    "check": "biome check . && tsc --noEmit",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:browser": "vitest run --project browser",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.5.2",
+    "@vitest/browser-playwright": "5.1.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

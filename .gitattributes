@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+*.mp4 binary
+*.mp3 binary
+*.icns binary
+*.ico binary
+# byte-exact fixtures
+packages/editor/test/corpus/** -text
+bench/fixtures/** -text
+crates/*/tests/fixtures/** -text

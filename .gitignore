@@ -1,39 +1,20 @@
-# macOS metadata
 .DS_Store
-
-# Python-generated files
-__pycache__/
-*.py[oc]
-build/
+node_modules/
 dist/
-wheels/
-*.egg-info
-
-# Virtual environments
-.venv
-
-# lock files except uv.lock and package-lock.json
+target/
+*.tsbuildinfo
+test-results/
+playwright-report/
+__pycache__/
+.venv/
 *.lock
-!uv.lock
-!package-lock.json
-
-# images directory
-/images
-
-# generated example files (from `markdown-os example` command)
-example.md
-
-# editor/IDE config
-.codex/
+!Cargo.lock
 .cursor/
 .claude/
-
-# superseded landing page
-landing.html
-
-# node_modules
-desktop/node_modules/
-site/node_modules/
-scripts/og/node_modules/
+.codex/
 scripts/og/.frames/
 scripts/og/.artifacts/
+apps/desktop/src-tauri/gen/
+bench/results/*
+!bench/results/v1.json
+!bench/results/v2.json

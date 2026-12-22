@@ -1,0 +1,21 @@
+{
+  "name": "@markdown-os/app",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode web",
+    "build:web": "vite build --mode web",
+    "build:desktop": "vite build --mode desktop",
+    "build:cli": "vite build --mode cli"
+  },
+  "dependencies": {
+    "@markdown-os/editor": "workspace:*",
+    "@preact/signals": "2.12.0",
+    "@tauri-apps/api": "2.13.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  }
+}
