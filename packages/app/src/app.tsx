@@ -88,7 +88,7 @@ export async function startApp({
   signal.addEventListener("abort", unsubscribe);
   installShortcuts(app, signal);
   installDropImport(app, signal);
-  installLifecycle(workspace, signal);
+  installLifecycle(app, signal);
   installTooltips(() => workspace.os.value, signal);
   followFullscreen(layout, signal);
 

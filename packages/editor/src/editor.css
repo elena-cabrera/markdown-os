@@ -13,7 +13,6 @@
   font-size: 16px;
   line-height: 1.7;
   --atomic-block-gap: 16px;
-  --gap-handle-height: 36px;
 }
 
 .md-editor[hidden] {
@@ -54,8 +53,7 @@
 /* Paint containment would clip the selection outline, and Chromium can drop the caret in a
  * skipped block that was just re-rendered. */
 .md-skip-offscreen .md-doc > .md-caret-block,
-.md-skip-offscreen .md-doc > .ProseMirror-selectednode,
-.md-skip-offscreen .md-doc > .md-gap-handle {
+.md-skip-offscreen .md-doc > .ProseMirror-selectednode {
   content-visibility: visible;
 }
 
@@ -890,39 +888,47 @@
 
 /* ── "+" handles around code, diagram and math blocks ── */
 
+/* Drawn over the gap next to the block; the plus reaches past it, never the block's buttons. */
 .md-gap-handle {
+  position: absolute;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--gap-handle-height);
-  margin: var(--atomic-block-gap) 0;
+  height: var(--atomic-block-gap);
   padding: 0;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border: 0;
+  background: none;
   color: var(--text-muted);
   cursor: pointer;
-  user-select: none;
+}
+
+.md-gap-handle.is-before {
+  transform: translateY(-100%);
+}
+
+.md-gap-handle::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--border);
 }
 
 .md-gap-handle:hover {
   color: var(--text);
+}
+
+.md-gap-handle:hover::before,
+.md-gap-handle:hover .md-gap-plus {
   border-color: var(--table-border-active);
 }
 
-.md-gap-handle.is-before + .md-gap-host {
-  margin-top: 0;
-}
-
-.md-gap-host:has(+ .md-gap-handle.is-after) {
-  margin-bottom: 0;
-}
-
 .md-gap-plus {
-  width: 28px;
-  height: 28px;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--panel-bg);

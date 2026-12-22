@@ -16,20 +16,15 @@ import { editorKeymap } from "./keymap.ts";
 
 export interface PluginOptions {
   context: EditorContext;
-  /** The scroll container. */
-  scroller: HTMLElement;
+  /** Positioned ancestor of the document, for controls drawn over it. */
+  layer: HTMLElement;
   /** Table support, once loaded (`loadTablePlugins`). */
   tables: Plugin[];
   scrollToAnchor: (slug: string) => void;
 }
 
 /** One plugin list for every session, so switching sessions keeps the plugin views. */
-export function editorPlugins({
-  context,
-  scroller,
-  tables,
-  scrollToAnchor,
-}: PluginOptions): Plugin[] {
+export function editorPlugins({ context, layer, tables, scrollToAnchor }: PluginOptions): Plugin[] {
   return [
     sourcePlugin(),
     markdownInputRules(),
@@ -44,6 +39,6 @@ export function editorPlugins({
     caretBlockPlugin(),
     codeHighlightPlugin(),
     findPlugin(),
-    gapHandlesPlugin(scroller),
+    gapHandlesPlugin(layer),
   ];
 }

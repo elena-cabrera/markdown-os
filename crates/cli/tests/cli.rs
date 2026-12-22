@@ -79,12 +79,14 @@ fn example_writes_the_showcase() {
         assert!(text.contains(fence), "{fence}");
     }
     let printed = stdout(&output);
-    assert!(
-        printed.contains(&format!("Created example file: {}", path.display())),
-        "{printed}"
-    );
+    let shown = printed
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("Created example file: "))
+        .unwrap_or_else(|| panic!("{printed}"));
+    // The same file, however the system spells it: Windows may print a short (8.3) path.
+    assert_eq!(fs::canonicalize(shown).unwrap(), path);
     assert!(printed.contains("Next step:"));
-    assert!(printed.contains(&format!("  markdown-os open {}", path.display())));
+    assert!(printed.contains(&format!("  markdown-os open {shown}")));
 }
 
 #[test]

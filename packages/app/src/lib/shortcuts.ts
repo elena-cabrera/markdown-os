@@ -57,8 +57,9 @@ export function hasModifier(event: KeyboardEvent, os: Os): boolean {
   return os === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 
+/** `platform` decides when the browser gives it: a user agent can name another system. */
 export function detectOs(platform: string, userAgent: string): Os {
-  const source = `${platform} ${userAgent}`;
+  const source = platform || userAgent;
   if (/Mac|iPhone|iPad/i.test(source)) return "macos";
   if (/Win/i.test(source)) return "windows";
   if (/Linux|X11/i.test(source)) return "linux";

@@ -20,9 +20,10 @@ export function lazyComponent<P extends object>(
     return loading;
   };
   function Lazy(props: P) {
-    const [, setReady] = useState(false);
+    // The code can arrive between this render and the effect, so the effect trusts the state.
+    const [ready, setReady] = useState(Loaded !== null);
     useEffect(() => {
-      if (!Loaded) void load().then(() => setReady(true));
+      if (!ready) void load().then(() => setReady(true));
     }, []);
     return Loaded ? <Loaded {...props} /> : null;
   }

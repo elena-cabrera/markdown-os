@@ -113,6 +113,18 @@ describe('"+" handles', () => {
     expect(h.doc().child(1).textContent).toBe("above");
   });
 
+  it("showing a handle moves nothing, so the block's buttons stay under the pointer", async () => {
+    h = setup("```mermaid\ngraph TD\n  A --> B\n```\n\nafter");
+    const button = element('.md-mermaid [aria-label="View diagram fullscreen"]');
+    const top = button.getBoundingClientRect().top;
+    await userEvent.hover(button);
+    await expect.poll(() => h.mount.querySelector(".md-gap-handle.is-before")).not.toBeNull();
+    expect(button.getBoundingClientRect().top).toBe(top);
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    expect(button.contains(hit)).toBe(true);
+  });
+
   it("hovering the bottom edge adds a paragraph below", async () => {
     await setupMath();
     await nextFrame();

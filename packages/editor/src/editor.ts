@@ -72,7 +72,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
 
   const pluginOptions: PluginOptions = {
     context,
-    scroller: mount,
+    layer: root,
     tables: [],
     scrollToAnchor: (slug) => {
       const heading = headings().find((item) => item.slug === slug);

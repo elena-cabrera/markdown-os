@@ -145,8 +145,17 @@ describe("desktop app", () => {
 
   it("keeps the page under its content security policy", async () => {
     const desktop = await launch(path.join(workspace(), "note.md"));
-    const evalResult = `(() => { try { return eval("'eval ran'"); } catch { return "blocked"; } })()`;
-    assert.equal(await desktop.eval(evalResult), "blocked");
+    // From a timer: scripts that WebView2 runs for the shell may call eval() whatever the policy.
+    await desktop.eval(`void setTimeout(() => {
+      try { window.cspEval = eval("'eval ran'"); } catch { window.cspEval = "blocked"; }
+      const script = document.createElement("script");
+      script.textContent = "window.cspInline = 'inline script ran'";
+      document.head.append(script);
+      window.cspInline ??= "blocked";
+    })`);
+    await desktop.waitFor("window.cspInline");
+    assert.equal(await desktop.eval("window.cspEval"), "blocked");
+    assert.equal(await desktop.eval("window.cspInline"), "blocked");
     assert.equal(await desktop.eval("typeof window.__TAURI__"), "undefined");
   });
 
@@ -180,7 +189,11 @@ describe("desktop app", () => {
     assert.ok(pages >= 2, `expected several A4 pages, got ${pages}`);
     assert.match(bytes, /\/S\s*\/URI/);
     assert.match(bytes, /\(https:\/\/example\.com\/\)/);
-    assert.match(bytes, /\/MediaBox\s*\[\s*0\s+0\s+595(\.\d+)?\s+842(\.\d+)?\s*\]/);
+    const [, width, height] =
+      /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(bytes)?.map(Number) ?? [];
+    // Each engine rounds A4 (595.28 × 841.89 pt) its own way.
+    assert.ok(Math.abs(Number(width) - 595.28) < 1, `page width ${width}`);
+    assert.ok(Math.abs(Number(height) - 841.89) < 1, `page height ${height}`);
   });
 
   it("stays open when the user keeps changes that could not be saved", async () => {

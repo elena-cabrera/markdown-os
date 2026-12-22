@@ -44,6 +44,7 @@ describe("shortcuts", () => {
     expect(detectOs("MacIntel", "")).toBe("macos");
     expect(detectOs("Win32", "")).toBe("windows");
     expect(detectOs("", "Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
+    expect(detectOs("Linux x86_64", "Mozilla/5.0 (Macintosh; Intel Mac OS X)")).toBe("linux");
   });
 });
 

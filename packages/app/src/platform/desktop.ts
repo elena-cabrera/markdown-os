@@ -7,6 +7,7 @@ import { installContextMenu } from "./desktop/context-menu.ts";
 import { shellEvents } from "./desktop/events.ts";
 import { imageUrl } from "./desktop/images.ts";
 import { call, frame, unframeDoc } from "./desktop/ipc.ts";
+import { blockReloadKeys } from "./desktop/reload-keys.ts";
 import { checkForUpdate } from "./desktop/updates.ts";
 import type { Boot, Platform } from "./types.ts";
 
@@ -20,6 +21,7 @@ interface WebView2 {
 export default async function createPlatform(): Promise<Platform> {
   const boot = window.__MDOS_BOOT__ ?? (await call<Boot>("boot"));
   installContextMenu();
+  blockReloadKeys();
   const events = shellEvents(boot.os);
   return {
     kind: "desktop",
