@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const WEB_PORT = 4400;
+/** Another port lets two checkouts run the suite at the same time. */
+const WEB_PORT = Number(process.env.E2E_PORT ?? 4400);
 
 /**
  * End-to-end tests. "web/*": the web build (IndexedDB) in Chromium and WebKit.
