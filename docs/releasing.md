@@ -8,7 +8,7 @@
 | `.github/workflows/wheels.yml` | Called by `ci.yml` and `publish.yml` | The Python wheels with the editor embedded, installed and run. |
 | `.github/workflows/release.yml` | A pushed tag `v*` | Checks the version, runs `ci.yml` on the tagged commit, publishes the GitHub release, then starts `publish.yml` and the site deploy. |
 | `.github/workflows/publish.yml` | Started by `release.yml`, or by hand with a tag | Builds the wheels for that tag and uploads them to PyPI. |
-| `.github/workflows/nightly.yml` | Every night, or by hand | The markdown engine's fuzz suite with 100,000 cases per mode and a new seed. |
+| `.github/workflows/nightly.yml` | Every night, or by hand | The markdown engine's fuzz suite with 100,000 cases per mode and a new seed, and the desktop smoke tests on Apple silicon. |
 
 Every action is pinned to a full commit SHA with its version in a comment; Dependabot
 (`.github/dependabot.yml`) proposes grouped weekly updates for actions, npm and cargo.
@@ -26,7 +26,7 @@ Every action is pinned to a full commit SHA with its version in a comment; Depen
   with its CSS), the landing's first view (150 KiB gzip) and every same-site link.
 - **rust**: `cargo fmt`, `clippy -D warnings` and tests on Linux, macOS and Windows. Linux
   covers the core and the CLI; macOS and Windows add the desktop app with all features.
-- **desktop**: builds the real installers (universal DMG on `macos-26`, x64 NSIS setup on
+- **desktop**: builds the real installers (universal DMG on `macos-26-intel`, x64 NSIS setup on
   `windows-2025`), then `node scripts/desktop-release.ts` checks them: installer under 20 MiB, app
   under 40 MiB, no end-to-end test hooks in the shipped binary and, on macOS,
   `codesign --verify --deep --strict` and `lipo -verify_arch x86_64 arm64` on the app as built and

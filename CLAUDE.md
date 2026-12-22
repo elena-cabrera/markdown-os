@@ -24,7 +24,7 @@ The editor never rewrites what the user did not touch: saved bytes equal the ori
 | `site` | Landing and downloads pages; its build also holds the web app under `/app`. |
 | `e2e` | Playwright end-to-end tests (`playwright.config.ts` at the root) and the desktop smoke suite (`e2e/desktop`). |
 | `scripts` | Repository hygiene, version bump, site budgets, release checks (see `docs/releasing.md`). |
-| `.github` | CI, release, PyPI publishing and nightly fuzz workflows. |
+| `.github` | CI, release, PyPI publishing and nightly workflows. |
 | `bench` | Benchmarks and v1/v2 medians (`bench/results/v1.json`, `v2.json`). |
 
 ## Commands

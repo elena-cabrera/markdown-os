@@ -99,7 +99,7 @@ jobs:
           # workspace commands, whose default members are the core and the CLI.
           - os: ubuntu-24.04
             scope: ""
-          - os: macos-26
+          - os: macos-26-intel
             scope: --workspace --all-features
           - os: windows-2025
             scope: --workspace --all-features
@@ -124,7 +124,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
+          # When GitHub runs short of Apple silicon runners it cancels the job. The Intel ones
+          # build the same universal app; nightly.yml tests it on Apple silicon.
+          - os: macos-26-intel
             rust-targets: aarch64-apple-darwin x86_64-apple-darwin
             build-args: --target universal-apple-darwin
             installer: markdown-os-macos-universal.dmg
