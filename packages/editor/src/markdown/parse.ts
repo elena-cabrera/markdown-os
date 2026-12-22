@@ -177,7 +177,7 @@ class BlockBuilder {
       }
       case "html_block":
         return this.leaf(token, parent, prev, nodes.html_block, {
-          html: withoutFinalNewline(token.content),
+          html: this.htmlText(token, parent),
         });
       case "reference_definition":
         return this.leaf(token, parent, prev, nodes.source_block, {
@@ -222,6 +222,18 @@ class BlockBuilder {
     // Indentation inside a definition means nothing, so it is not part of what it says.
     for (let line = from; line < to; line++)
       lines.push(lineAt(this.source, parent, line + this.lineOffset).rest.trimStart());
+    return lines.join("\n");
+  }
+
+  /**
+   * The lines of an HTML block inside its container, tabs only partly inside it as spaces.
+   * markdown-it's own content keeps such tabs, and can start inside a list marker.
+   */
+  private htmlText(token: Token, parent: BlockRecord | null): string {
+    const [from, to] = token.map ?? [0, 0];
+    const lines: string[] = [];
+    for (let line = from; line < to; line++)
+      lines.push(lineAt(this.source, parent, line + this.lineOffset).rest);
     return lines.join("\n");
   }
 
@@ -357,13 +369,15 @@ export interface ParseOptions {
   records?: boolean;
   /** Link definitions and footnotes from elsewhere in the document. */
   env?: ParseEnv;
+  /** False for text that does not open a file, so has no frontmatter or byte order mark. */
+  opensFile?: boolean;
 }
 
 /** Parses markdown into a document and the source map that lets it be written back unchanged. */
 export function parseMarkdown(text: string, options: ParseOptions = {}): ParsedDocument {
-  const bom = text.charCodeAt(0) === 0xfeff;
+  const bom = options.opensFile !== false && text.charCodeAt(0) === 0xfeff;
   const lines = new LineIndex(text, bom);
-  const frontmatter = findFrontmatter(lines);
+  const frontmatter = options.opensFile === false ? null : findFrontmatter(lines);
   const bodyLine = frontmatter?.end ?? 0;
   const env: ParseEnv = { ...options.env };
   const tokens = md.parse(text.slice(lines.starts[bodyLine]), env);

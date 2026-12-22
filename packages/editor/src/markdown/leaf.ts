@@ -1,6 +1,7 @@
 import type { Node } from "prosemirror-model";
-import { sameContent } from "./equal.ts";
+import { sameContent, writableTex } from "./equal.ts";
 import type { EscapeLevel } from "./escape.ts";
+import { fencedCode, openingFence } from "./fence.ts";
 import { type InlineContext, inlineMarkdown } from "./inline-serialize.ts";
 import { parseMarkdown } from "./parse.ts";
 import { type BlockRecord, lineAt, type SourceMap } from "./source.ts";
@@ -26,7 +27,7 @@ export function checkedInline(
 }
 
 /** Whether `markdown` parses as exactly one block equal to `node`. */
-export function parsesAs(markdown: string, node: Node, source: SourceMap): boolean {
+function parsesAs(markdown: string, node: Node, source: SourceMap): boolean {
   const { doc } = parseMarkdown(markdown, { records: false, env: source.env });
   return doc.childCount === 1 && sameContent(doc.child(0), node);
 }
@@ -77,15 +78,6 @@ function heading(node: Node, record: BlockRecord | null, source: SourceMap): str
   return content ? `${hashes}${style.spacing}${content}${style.closing}` : hashes;
 }
 
-/** Longest run of `char` opening a line of `text` (what a fence must be longer than). */
-function longestFenceLike(text: string, char: string): number {
-  let longest = 0;
-  const pattern = char === "`" ? /^ {0,3}(`{3,})/gm : /^ {0,3}(~{3,})/gm;
-  for (const found of text.matchAll(pattern))
-    longest = Math.max(longest, (found[1] as string).length);
-  return longest;
-}
-
 /** The line that closes the fenced block parsed as `record`, or null if it ran to the end. */
 function closingLine(record: BlockRecord, source: SourceMap, open: string): string | null {
   if (record.end - record.start < 2) return null;
@@ -122,12 +114,8 @@ function fenced(
   node: Node,
   source: SourceMap,
 ): string {
-  let char = fence[0] === "~" ? "~" : "`";
-  if (char === "`" && info.includes("`")) char = "~";
-  const size = Math.max(char === fence[0] ? fence.length : 3, longestFenceLike(text, char) + 1, 3);
-  const open = char.repeat(size);
-  const close = closingFence(record, node, source, open);
-  return `${open}${info}\n${text ? `${text}\n` : ""}${close}`;
+  const open = openingFence(text, info, fence);
+  return fencedCode(text, info, fence, closingFence(record, node, source, open));
 }
 
 function indentable(text: string): boolean {
@@ -157,7 +145,7 @@ function codeBlock(
 }
 
 function mathBlock(node: Node, record: BlockRecord | null): string {
-  const tex = node.attrs.tex as string;
+  const tex = writableTex(node.attrs.tex as string);
   const singleLine = record?.node.type === node.type && record.end - record.start === 1;
   if (singleLine && tex && !tex.includes("\n") && !tex.includes("$$")) return `$$${tex}$$`;
   return tex ? `$$\n${tex}\n$$` : "$$\n$$";

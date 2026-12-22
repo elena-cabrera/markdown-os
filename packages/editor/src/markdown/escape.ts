@@ -6,6 +6,8 @@
  *     brackets, backticks, `$`, tags, entities, autolink shapes);
  *  2. every character with a meaning in markdown.
  */
+import { md } from "./md.ts";
+
 export type EscapeLevel = 0 | 1 | 2;
 
 export interface TextContext {
@@ -22,15 +24,21 @@ export interface TextContext {
   prev: string;
   /** Character written just after the text ("" when unknown or at the end). */
   next: string;
+  /** Plain text around it in the same line, which an autolink can run into. */
+  around?: { before: string; after: string };
 }
 
 const ASCII_PUNCT = /[!-/:-@[-`{-~]/;
-const WHITESPACE = /\s/;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 const ENTITY = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
 const TAG_START = /[A-Za-z/!?]/;
-const AUTOLINK_SHAPE =
-  /(?<![A-Za-z0-9])(?:https?|mailto)(?=:)|(?<![A-Za-z0-9])www(?=\.)|[^\s@]@(?=[^\s@]+\.)/gi;
+/** Whatever comes before: a letter there may end up written as a character reference. */
+const AUTOLINK_SHAPE = /(?:https?|mailto)(?=:)|www(?=\.)|[^\s@]@(?=[^\s@]+\.)/gi;
+
+/** Whitespace as emphasis sees it, which is not all Unicode whitespace (U+FEFF is a letter). */
+export function isFlankingSpace(ch: string): boolean {
+  return md.utils.isWhiteSpace(ch.codePointAt(0) as number);
+}
 
 export function isAsciiPunct(ch: string): boolean {
   return ch.length === 1 && ASCII_PUNCT.test(ch);
@@ -48,12 +56,14 @@ function lineStartEscape(text: string, lineEnd: boolean): number {
   const ordered = /^\d{1,9}(?=[.)](?:[ \t]|$))/.exec(text);
   if (ordered) return ordered[0].length;
   if (lineEnd && /^[-*_=](?:[ \t]*[-*_=])*[ \t]*$/.test(text)) return 0;
+  // A table delimiter row would make the line above a table header.
+  if (lineEnd && /^[|:-][-:| \t]*$/.test(text) && text.includes("-")) return 0;
   return -1;
 }
 
 function flanking(before: string, after: string): { left: boolean; right: boolean } {
-  const beforeSpace = !before || WHITESPACE.test(before);
-  const afterSpace = !after || WHITESPACE.test(after);
+  const beforeSpace = !before || isFlankingSpace(before);
+  const afterSpace = !after || isFlankingSpace(after);
   const beforePunct = !!before && PUNCTUATION.test(before);
   const afterPunct = !!after && PUNCTUATION.test(after);
   return {
@@ -73,10 +83,14 @@ function delimiterRunActive(text: string, start: number, end: number, ctx: TextC
   return (left && (!right || beforePunct)) || (right && (!left || afterPunct));
 }
 
-function autolinkBreaks(text: string): Set<number> {
+/** Positions in `text` to escape so no autolink starts there, even one running into `around`. */
+function autolinkBreaks(text: string, around: TextContext["around"]): Set<number> {
+  const before = around?.before ?? "";
+  const line = before + text + (around?.after ?? "");
   const positions = new Set<number>();
-  for (const found of text.matchAll(AUTOLINK_SHAPE)) {
-    positions.add(found.index + found[0].length - (found[0].endsWith("@") ? 1 : 0));
+  for (const found of line.matchAll(AUTOLINK_SHAPE)) {
+    const at = found.index + found[0].length - (found[0].endsWith("@") ? 1 : 0) - before.length;
+    if (at >= 0 && at < text.length) positions.add(at);
   }
   return positions;
 }
@@ -85,8 +99,9 @@ function escapesAt(ch: string, text: string, i: number, ctx: TextContext): boole
   const { level } = ctx;
   switch (ch) {
     case "\\": {
+      // What comes next is not always known as written (whitespace may become a reference).
       const next = text[i + 1] ?? ctx.next;
-      return !next || next === "\n" || isAsciiPunct(next);
+      return level === 2 || !next || next === "\n" || isAsciiPunct(next);
     }
     case "|":
       return ctx.table || level === 2;
@@ -101,6 +116,9 @@ function escapesAt(ch: string, text: string, i: number, ctx: TextContext): boole
     case "`":
     case "$":
       return level > 0;
+    // `[^` opens a footnote reference when the note exists, even as the text of a link.
+    case "^":
+      return level > 0 && (text[i - 1] ?? ctx.prev) === "[";
     case "~":
       return level === 2 || (level === 1 && (text[i + 1] === "~" || text[i - 1] === "~"));
     case "<":
@@ -115,7 +133,7 @@ function escapesAt(ch: string, text: string, i: number, ctx: TextContext): boole
 /** `text` with the backslashes it needs in `ctx`. */
 export function escapeText(text: string, ctx: TextContext): string {
   const forced = ctx.lineStart ? lineStartEscape(text, ctx.lineEnd) : -1;
-  const breaks = ctx.level > 0 ? autolinkBreaks(text) : null;
+  const breaks = ctx.level > 0 ? autolinkBreaks(text, ctx.around) : null;
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i] as string;
@@ -136,9 +154,10 @@ export function escapeText(text: string, ctx: TextContext): string {
   return out;
 }
 
-const WHITESPACE_ENTITY: Record<string, string> = { " ": "&#32;", "\t": "&#9;" };
-
-/** Numeric reference for a space or tab the parser would otherwise strip. */
+/**
+ * Numeric reference for whitespace the parser would otherwise strip: blocks are trimmed of any
+ * Unicode whitespace, lines of spaces and tabs.
+ */
 export function whitespaceEntity(ch: string): string | null {
-  return WHITESPACE_ENTITY[ch] ?? null;
+  return /^\s$/u.test(ch) ? `&#${ch.codePointAt(0)};` : null;
 }

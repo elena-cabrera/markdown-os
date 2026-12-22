@@ -2,7 +2,8 @@ import type { Node } from "prosemirror-model";
 import { describe, expect, it } from "vitest";
 import { parseMarkdown, sameContent, toMarkdown } from "../../../src/markdown/index.ts";
 import { schema } from "../../../src/schema.ts";
-import { corpusFiles, random, specExamples, withoutSids } from "./helpers.ts";
+import { random } from "./fuzz/random.ts";
+import { corpusFiles, specExamples, withoutSids } from "./helpers.ts";
 
 const {
   doc: docType,

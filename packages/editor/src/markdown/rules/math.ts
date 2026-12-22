@@ -32,7 +32,8 @@ export function mathBlock(
     for (last = startLine + 1; last < endLine; last++) {
       const begin = (state.bMarks[last] as number) + (state.tShift[last] as number);
       const end = state.eMarks[last] as number;
-      if (begin < end && (state.sCount[last] as number) < state.blkIndent) return false;
+      // A blank line ends it, as in TeX: a `$$` further down cannot claim the text in between.
+      if (begin >= end || (state.sCount[last] as number) < state.blkIndent) return false;
       if (state.src.slice(begin, end).trimEnd().endsWith("$$")) break;
     }
     if (last >= endLine) return false;

@@ -1,194 +1,55 @@
 import type { Node } from "prosemirror-model";
-import { inlineChildren } from "./expel.ts";
-import { leafMarkdown, missingFence, parsesAs } from "./leaf.ts";
-import { LineIndex, splitLines, stripFinalEol } from "./lines.ts";
-import { md } from "./md.ts";
-import { findFrontmatter, parseMarkdown } from "./parse.ts";
+import {
+  ALTERNATE_MARKER,
+  type ChildOptions,
+  canFollow,
+  canFollowParagraph,
+  columns,
+  LIST_TYPES,
+  needsBlankLine,
+  ownMarker,
+  thematicBreak,
+} from "./adjacency.ts";
+import { type Chunk, firstLineOrigin, type LinesChunk } from "./chunks.ts";
+import { sameContent } from "./equal.ts";
+import { changedLabels, definitions, usesLabel } from "./labels.ts";
+import { leafMarkdown, missingFence } from "./leaf.ts";
+import { splitLines, stripFinalEol } from "./lines.ts";
+import { parseMarkdown } from "./parse.ts";
+import { blankParagraph } from "./reading.ts";
+import { settle, verifiedWindows, type WrittenBlocks } from "./settle.ts";
 import {
   type BlockRecord,
+  expandTabs,
   lineAt,
   linesAt,
-  type ParseEnv,
+  movedLinesAt,
+  prefixAt,
   type SourceMap,
   splitLine,
 } from "./source.ts";
 import { delimiterMarkdown, rowMarkdown } from "./table.ts";
 
-/**
- * Output is built from chunks that stay references to original lines for as long as possible,
- * so untouched content is copied, never re-rendered.
- *
- * - `lines`: original lines `[from, to)` as seen inside `level` (the container they belong to).
- * - `text`: new text. When `line` is set, it is a single line standing for original line `line`
- *   inside `level`, so containers can still give it its original prefix.
- */
-type LinesChunk = { kind: "lines"; level: BlockRecord | null; from: number; to: number };
-type Chunk = LinesChunk | { kind: "text"; text: string; level: BlockRecord | null; line: number };
-
-interface ChildOptions {
-  /** Inside a tight list item: blocks that can follow a paragraph directly are not separated. */
-  tight: boolean;
+/** Where a block is written, as its container's children see it. */
+interface Place {
+  /** It follows the block it followed in the source, or is still the first one. */
+  adjacent: boolean;
+  prev: Node | null;
+  /** The block before it was written again: its end may be where this one starts. */
+  prevChanged: boolean;
+  /** The marker a list must be written with, null for other blocks. */
+  marker: string | null;
 }
 
-const LIST_TYPES = new Set(["bullet_list", "ordered_list"]);
-const ALTERNATE_MARKER: Record<string, string> = {
-  "-": "*",
-  "*": "-",
-  "+": "-",
-  ".": ")",
-  ")": ".",
-};
-
-/** A paragraph that writes nothing: only breaks and spaces, which markdown drops. */
-function blankParagraph(node: Node): boolean {
-  return inlineChildren(node).every(
-    (child) =>
-      child.type.name === "soft_break" ||
-      (child.isText && !child.marks.length && (child.text as string).trim() === ""),
-  );
-}
-
-/** A list item that starts with an empty line cannot interrupt a paragraph. */
-function startsWithText(list: Node): boolean {
-  const first = list.firstChild?.firstChild;
-  return !!first && !blankParagraph(first);
-}
-
-function canFollowParagraph(node: Node): boolean {
-  switch (node.type.name) {
-    case "blockquote":
-    case "mermaid":
-      return true;
-    case "bullet_list":
-      return startsWithText(node);
-    case "ordered_list":
-      return node.attrs.start === 1 && startsWithText(node);
-    case "code_block":
-      return node.attrs.fence !== null;
-    case "heading":
-      return node.attrs.style === "atx";
-    default:
-      return false;
-  }
-}
-
-/** Whether `next` can start on the line after `prev` and still be a block of its own. */
-function canFollow(prev: Node, next: Node): boolean {
-  switch (prev.type.name) {
-    case "paragraph":
-      return canFollowParagraph(next);
-    case "blockquote":
-      // A quote right under another one continues it.
-      return next.type.name !== "blockquote" && canFollowParagraph(next);
-    case "heading":
-    case "horizontal_rule":
-    case "math_block":
-    case "mermaid":
-      return true;
-    case "code_block":
-      return prev.attrs.fence !== null;
-    case "bullet_list":
-    case "ordered_list":
-      // Written with another marker (see `listMarker`), a list ends the one above.
-      return LIST_TYPES.has(next.type.name) && canFollowParagraph(next);
-    default:
-      return false;
-  }
-}
-
-function needsBlankLine(prev: Node, next: Node, options: ChildOptions): boolean {
-  return !options.tight || !canFollow(prev, next);
-}
-
-function ownMarker(list: Node): string {
-  return list.type.name === "bullet_list" ? list.attrs.marker : list.attrs.delim;
-}
-
-/** Link reference definitions and footnote labels of `doc`. */
-function definitions(doc: Node): ParseEnv {
-  const sources: string[] = [];
-  const collect = (parent: Node): void => {
-    parent.forEach((child) => {
-      if (child.type.name === "source_block") sources.push(child.attrs.source);
-      else if (!child.isTextblock && !child.isAtom) collect(child);
-    });
-  };
-  collect(doc);
-  const env: ParseEnv = {};
-  if (sources.length) md.parse(sources.join("\n\n"), env);
-  return env;
-}
-
-/** Reference and footnote labels defined differently (or only) in one of two environments. */
-function changedLabels(before: ParseEnv, after: ParseEnv): Set<string> {
-  const labels = new Set<string>();
-  const a = before.references ?? {};
-  const b = after.references ?? {};
-  for (const label of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (a[label]?.href !== b[label]?.href || a[label]?.title !== b[label]?.title) labels.add(label);
-  }
-  const notesBefore = before.footnotes ?? new Set<string>();
-  const notesAfter = after.footnotes ?? new Set<string>();
-  for (const label of notesBefore) if (!notesAfter.has(label)) labels.add(`^${label}`);
-  for (const label of notesAfter) if (!notesBefore.has(label)) labels.add(`^${label}`);
-  return labels;
-}
-
-/**
- * Whether `node` has text whose meaning depends on one of `labels`: a reference link, image or
- * footnote using it, or brackets around it that a new definition turns into a link.
- */
-function usesLabel(node: Node, labels: Set<string>): boolean {
-  const normalize = (label: string) => md.utils.normalizeReference(label);
-  const refers = (inline: Node): boolean => {
-    if (inline.type.name === "footnote_ref") return labels.has(`^${inline.attrs.label}`);
-    if (inline.attrs.kind === "ref") return labels.has(normalize(inline.attrs.ref ?? ""));
-    const link = inline.marks.find((mark) => mark.attrs.kind === "ref");
-    return !!link && labels.has(normalize(link.attrs.ref ?? inline.textContent));
-  };
-  const textblock = (block: Node): boolean => {
-    const text = normalize(block.textContent);
-    return (
-      [...labels].some((label) => text.includes(label.replace(/^\^/, ""))) ||
-      block.content.content.some(refers)
-    );
-  };
-  if (node.isTextblock) return textblock(node);
-  let found = false;
-  node.descendants((child) => {
-    if (child.isTextblock && !found) found = textblock(child);
-    return !found && !child.isTextblock;
-  });
-  return found;
-}
-
-/** `- ---` or `* * *`: a line that a marker and its content turn into a thematic break. */
-function thematicBreak(line: string): boolean {
-  return /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line);
-}
-
-/** Columns `text` takes when it starts at column `start`. */
-function columns(text: string, start: number): number {
-  let col = start;
-  for (const ch of text) col += ch === "\t" ? 4 - (col % 4) : 1;
-  return col - start;
-}
-
-/** `text` with its tabs as the spaces they stood for, starting at column `start`. */
-function expandTabs(text: string, start: number): string {
-  let col = start;
-  let out = "";
-  for (const ch of text) {
-    const width = ch === "\t" ? 4 - (col % 4) : 1;
-    out += ch === "\t" ? " ".repeat(width) : ch;
-    col += width;
-  }
-  return out;
-}
-
-function firstLineOrigin(chunk: Chunk | undefined): number {
-  if (!chunk) return -1;
-  return chunk.kind === "lines" ? chunk.from : chunk.line;
+/** A top-level block in the body's chunks (see `WrittenBlocks`). */
+interface Group {
+  node: Node;
+  sepStart: number;
+  bodyStart: number;
+  verbatim: boolean;
+  anchored: boolean;
+  last: boolean;
+  marker: string | null;
 }
 
 class Writer {
@@ -198,16 +59,21 @@ class Writer {
   private readonly source: SourceMap;
   /**
    * Splits and copies give several blocks the same id, but only one of them can stand for the
-   * original lines: an unchanged one if there is one, else the first. The others are new.
+   * original lines; the others are new. This is the position of that one: unchanged if one is,
+   * then still in the same container, then still after the same block, then the first.
    */
-  private readonly owners = new Map<number, Node>();
+  private readonly owners = new Map<number, { pos: number; score: number }>();
   /** Records written as their original lines, so nothing inside them can be used again. */
   private readonly whole = new Set<BlockRecord>();
-  private readonly claimed = new Set<number>();
   private doc: Node | null = null;
   /** Labels the edit defined, removed or redefined: text using them must be written again. */
   private staleLabels = new Set<string>();
   private live: SourceMap | null = null;
+  private definitionsKey = "";
+  /** Top-level blocks as written, by where their chunks start in the body. */
+  private readonly groups: Group[] = [];
+  /** Indices of the groups that are not verbatim and anchored. */
+  private readonly moved: number[] = [];
 
   constructor(source: SourceMap) {
     this.source = source;
@@ -219,7 +85,11 @@ class Writer {
    * document has now, not those it was parsed with.
    */
   private current(): SourceMap {
-    if (!this.live) this.live = { ...this.source, env: definitions(this.doc as Node) };
+    if (!this.live) {
+      const { env, key } = definitions(this.doc as Node);
+      this.live = { ...this.source, env };
+      this.definitionsKey = key;
+    }
     return this.live;
   }
 
@@ -229,31 +99,41 @@ class Writer {
     return record && record.node.type === node.type ? record : null;
   }
 
-  private assignOwners(parent: Node): void {
-    parent.forEach((child) => {
+  /**
+   * Chooses `owners` among the children of `parent`, whose content starts at `start`.
+   * `container` is the record `parent` stands for, undefined for a new container.
+   */
+  private assignOwners(
+    parent: Node,
+    start: number,
+    container: BlockRecord | null | undefined,
+  ): void {
+    let prevRecord: BlockRecord | null = null;
+    parent.forEach((child, offset) => {
       const record = this.lookup(child);
-      const sid = child.attrs.sid as number;
-      if (record && this.unchanged(child, record)) {
-        this.owners.set(sid, child);
-        this.whole.add(record);
-        return;
+      const unchanged = !!record && this.unchanged(child, record);
+      if (record) {
+        const sid = child.attrs.sid as number;
+        const score =
+          (unchanged ? 4 : 0) +
+          (record.parent === container ? 2 : 0) +
+          (record.prev === prevRecord ? 1 : 0);
+        if (score > (this.owners.get(sid)?.score ?? -1))
+          this.owners.set(sid, { pos: start + offset, score });
       }
-      if (record && !this.owners.has(sid)) this.owners.set(sid, child);
-      if (!child.isTextblock && !child.isAtom) this.assignOwners(child);
+      if (!unchanged && !child.isTextblock && !child.isAtom)
+        this.assignOwners(child, start + offset + 1, record ?? undefined);
+      prevRecord = record;
     });
   }
 
-  /** The record this occurrence of `node` stands for, if it is the one that may use it. */
-  private claim(node: Node): BlockRecord | null {
+  /** The record the block at `pos` stands for, if it is the occurrence that may use it. */
+  private claim(node: Node, pos: number): BlockRecord | null {
     const record = this.lookup(node);
-    if (!record) return null;
-    const sid = node.attrs.sid as number;
-    const owner = this.owners.get(sid);
-    if ((owner && owner !== node) || this.claimed.has(sid)) return null;
+    if (!record || this.owners.get(node.attrs.sid as number)?.pos !== pos) return null;
     for (let outer = record.parent; outer; outer = outer.parent) {
       if (this.whole.has(outer)) return null;
     }
-    this.claimed.add(sid);
     return record;
   }
 
@@ -283,11 +163,14 @@ class Writer {
     return { kind: "text", text: this.newLines(markdown), level: null, line: -1 };
   }
 
-  /** Text of a chunk as seen inside its own level. */
-  private materialize(chunk: Chunk): string {
-    return chunk.kind === "text"
-      ? chunk.text
-      : linesAt(this.source, chunk.level, chunk.from, chunk.to);
+  /**
+   * Text of a chunk as seen inside its own level. `moved`: it will not get its original
+   * container prefixes, so it may start at another column.
+   */
+  private materialize(chunk: Chunk, moved = false): string {
+    if (chunk.kind === "text") return chunk.text;
+    const lines = moved ? movedLinesAt : linesAt;
+    return lines(this.source, chunk.level, chunk.from, chunk.to);
   }
 
   /** Splits off the first line of a chunk list. */
@@ -331,14 +214,15 @@ class Writer {
           continue;
         }
         if (chunk.line >= 0) {
-          const text = splitLine(this.source, container, chunk.line).prefix + chunk.text;
+          const text = prefixAt(this.source, container, chunk.line) + chunk.text;
           out.push({ kind: "text", text, level: container.parent, line: chunk.line });
           index++;
           continue;
         }
       }
       let text = "";
-      for (const line of splitLines(this.materialize(chunk))) text += prefix(line, index++) + line;
+      for (const line of splitLines(this.materialize(chunk, true)))
+        text += prefix(line, index++) + line;
       out.push({ kind: "text", text, level: null, line: -1 });
     }
     return out;
@@ -368,24 +252,26 @@ class Writer {
   /** Chunks for the children of a container, inside its level, with gaps between them. */
   private children(
     node: Node,
+    start: number,
     record: BlockRecord | null,
-    inPlace: boolean,
     options: ChildOptions,
   ): Chunk[] {
     const out: Chunk[] = [];
+    const top = node.type === node.type.schema.topNodeType;
     let prev: Node | null = null;
     let prevRecord: BlockRecord | null = null;
     let prevMarker: string | null = null;
     let prevChanged = false;
-    node.forEach((child) => {
-      const childRecord = this.claim(child);
+    node.forEach((child, offset) => {
+      const pos = start + offset;
+      const childRecord = this.claim(child, pos);
       const gapStart = prevRecord?.end ?? 0;
+      // Still after what it followed in the source (or still first), in the same container.
       const adjacent = !!(
-        inPlace &&
         childRecord &&
-        prevRecord &&
+        childRecord.parent === record &&
         childRecord.prev === prevRecord &&
-        childRecord.parent === record
+        (prev === null) === (prevRecord === null)
       );
       const changed = !(childRecord && this.unchanged(child, childRecord));
       // Two lists that were apart in the source (blank lines after an empty item) still are.
@@ -395,11 +281,14 @@ class Writer {
           ? ownMarker(child)
           : this.listMarker(child, prev, prevMarker)
         : null;
-      let chunks = this.block(child, childRecord, record, adjacent ? null : prev, marker);
+      let chunks = this.block(child, pos, childRecord, { adjacent, prev, prevChanged, marker });
       if (!chunks.length) return;
       if (prev) {
         const fence = prevRecord && !prevChanged ? missingFence(prevRecord, this.source) : null;
         if (fence) out.push(this.raw(fence + this.eol));
+      }
+      const sepStart = out.length;
+      if (prev) {
         if (adjacent && childRecord && childRecord.start > gapStart) {
           out.push({ kind: "lines", level: record, from: gapStart, to: childRecord.start });
         } else if (
@@ -413,6 +302,20 @@ class Writer {
           out.push(this.raw(this.eol));
         }
         if (!adjacent && LIST_TYPES.has(prev.type.name)) chunks = this.dedent(chunks);
+      }
+      if (top) {
+        const verbatim = !changed && chunks.length === 1 && chunks[0]?.kind === "lines";
+        const anchored = verbatim && adjacent && !prevChanged;
+        if (!anchored) this.moved.push(this.groups.length);
+        this.groups.push({
+          node: child,
+          sepStart,
+          bodyStart: out.length,
+          verbatim,
+          anchored,
+          last: !!childRecord && childRecord === this.source.top[this.source.top.length - 1],
+          marker,
+        });
       }
       out.push(...chunks);
       prev = child;
@@ -428,7 +331,7 @@ class Writer {
    * the block inside the list: its lines lose the first line's leading spaces.
    */
   private dedent(chunks: Chunk[]): Chunk[] {
-    const lines = splitLines(chunks.map((chunk) => this.materialize(chunk)).join(""));
+    const lines = splitLines(chunks.map((chunk) => this.materialize(chunk, true)).join(""));
     const width = /^ */.exec(lines[0] ?? "")?.[0].length ?? 0;
     if (width === 0) return chunks;
     const indent = new RegExp(`^ {0,${width}}`);
@@ -436,49 +339,37 @@ class Writer {
   }
 
   /**
-   * Chunks for a block, at the level of the container it was parsed in. `prev` is the block
-   * before it when the two were not neighbours in the source, so their markup may clash;
-   * `marker` is the one a list must be written with.
+   * Chunks for a block, at the level of the container it was parsed in. `place.prev` is the block
+   * before it, whose markup may clash with its own when they were not neighbours in the source;
+   * `place.marker` is the one a list must be written with.
    */
-  /**
-   * Whether a block's original lines still say the same in `container`. A paragraph moved out
-   * of a list or quote can have lazy lines (`$$`, `=`, a table row) that open a block there.
-   */
-  private readsTheSame(node: Node, record: BlockRecord, container: BlockRecord | null): boolean {
-    if (record.parent === container || node.type.name !== "paragraph") return true;
-    const text = linesAt(this.source, record.parent, record.start, record.end);
-    return parsesAs(text, node, this.current());
-  }
-
-  private block(
-    node: Node,
-    record: BlockRecord | null,
-    container: BlockRecord | null,
-    prev: Node | null,
-    marker: string | null,
-  ): Chunk[] {
+  private block(node: Node, pos: number, record: BlockRecord | null, place: Place): Chunk[] {
+    const { adjacent, marker } = place;
+    const prev = adjacent && !place.prevChanged ? null : place.prev;
     const isList = marker !== null;
-    // An indented code block right after a list or another indented code block would join it.
+    // An indented code block right after a list, a footnote or another indented code block
+    // would join it.
     const indentedJoins =
       !!prev &&
       (LIST_TYPES.has(prev.type.name) ||
+        (prev.type.name === "source_block" && prev.attrs.kind === "footnote") ||
         (prev.type.name === "code_block" && prev.attrs.fence === null));
     const keepsMarkup = isList
       ? marker === ownMarker(node)
       : !(indentedJoins && node.attrs.fence === null);
     if (record && this.unchanged(node, record)) {
-      if (keepsMarkup && this.readsTheSame(node, record, container))
+      if (keepsMarkup)
         return [{ kind: "lines", level: record.parent, from: record.start, to: record.end }];
       this.whole.delete(record);
     }
     switch (node.type.name) {
       case "blockquote":
-        return this.blockquote(node, record);
+        return this.blockquote(node, pos, record);
       case "bullet_list":
       case "ordered_list":
-        return this.list(node, record, marker ?? ownMarker(node));
+        return this.list(node, pos, record, marker ?? ownMarker(node), !adjacent);
       case "table":
-        return this.table(node, record);
+        return this.table(node, pos, record);
       default: {
         const markdown = leafMarkdown(node, record, this.current(), { indentedJoins });
         return markdown ? this.leafLines(markdown, record) : [];
@@ -505,7 +396,7 @@ class Writer {
     });
   }
 
-  private blockquote(node: Node, record: BlockRecord | null): Chunk[] {
+  private blockquote(node: Node, pos: number, record: BlockRecord | null): Chunk[] {
     const inner: Chunk[] = [];
     const alert = node.attrs.alert as string | null;
     const before = record?.node.attrs.alert as string | null | undefined;
@@ -530,10 +421,10 @@ class Writer {
       !blankBefore
     )
       inner.push(this.text(""));
-    inner.push(...this.children(node, record, record !== null, { tight: false }));
+    inner.push(...this.children(node, pos + 1, record, { tight: false }));
     if (trail) inner.push(trail);
     if (!inner.length) inner.push(this.raw(this.eol));
-    const style = record ? splitLine(this.source, record, record.start).prefix || "> " : "> ";
+    const style = (record && prefixAt(this.source, record, record.start)) || "> ";
     const blank = style.trimEnd();
     // After a bare `>`, the parser takes one space of the content as part of the marker.
     const spaced = /[ \t]$/.test(style) ? style : `${style} `;
@@ -560,7 +451,14 @@ class Writer {
     return numbers.every((n, i) => n === (numbers[0] as number) + i) ? "sequence" : "kept";
   }
 
-  private list(node: Node, record: BlockRecord | null, marker: string): Chunk[] {
+  /** `moved`: the list is not where it was, so its tabs stand for other widths. */
+  private list(
+    node: Node,
+    pos: number,
+    record: BlockRecord | null,
+    marker: string,
+    moved: boolean,
+  ): Chunk[] {
     const ordered = node.type.name === "ordered_list";
     const numbering = ordered ? this.numbering(record) : "sequence";
     const start = node.attrs.start as number;
@@ -578,15 +476,17 @@ class Writer {
     const out: Chunk[] = [];
     let number = start - 1;
     let prevItem: BlockRecord | null = null;
-    node.forEach((item, _offset, index) => {
-      const itemRecord = this.claim(item);
+    node.forEach((item, offset, index) => {
+      const itemPos = pos + 1 + offset;
+      const itemRecord = this.claim(item, itemPos);
       const inPlace = record && itemRecord?.parent === record ? itemRecord : null;
-      const chunks = this.item(item, itemRecord, node.attrs.tight as boolean);
-      const original =
+      const chunks = this.item(item, itemPos, itemRecord, node.attrs.tight as boolean);
+      const written =
         inPlace && firstLineOrigin(chunks[0]) === inPlace.start
-          ? splitLine(this.source, record as BlockRecord, inPlace.start).prefix
+          ? prefixAt(this.source, record as BlockRecord, inPlace.start)
           : null;
-      const originalNumber = original === null ? Number.NaN : Number.parseInt(original.trim(), 10);
+      const original = moved && written?.includes("\t") ? null : written;
+      const originalNumber = written === null ? Number.NaN : Number.parseInt(written.trim(), 10);
       if (numbering === "same" || index === 0) number = start;
       else if (numbering === "kept" && !Number.isNaN(originalNumber)) number = originalNumber;
       else number++;
@@ -607,10 +507,26 @@ class Writer {
       const col = inPlace
         ? lineAt(this.source, (record as BlockRecord).parent, inPlace.start).col
         : 0;
-      out.push(...this.itemLines(chunks, record, original, wanted, { lead, spacing, col }));
+      const style = { lead, spacing, col };
+      let lines = this.itemLines(chunks, record, original, wanted, style);
+      if (itemRecord && !inPlace && !this.itemReadsTheSame(lines, item)) {
+        // Lines that were lazy where the item was are not once it moves: written again.
+        this.whole.delete(itemRecord);
+        const fresh = this.item(item, itemPos, null, node.attrs.tight as boolean);
+        lines = this.itemLines(fresh, record, null, wanted, style);
+      }
+      out.push(...lines);
       prevItem = itemRecord;
     });
     return out;
+  }
+
+  /** Whether an item's lines, alone, read as one list holding just that item. */
+  private itemReadsTheSame(chunks: Chunk[], item: Node): boolean {
+    const text = chunks.map((chunk) => this.materialize(chunk, true)).join("");
+    const { doc } = parseMarkdown(text, { records: false, env: this.current().env });
+    const list = doc.childCount === 1 ? doc.child(0) : null;
+    return !!list && list.childCount === 1 && sameContent(list.child(0), item);
   }
 
   /**
@@ -629,27 +545,43 @@ class Writer {
     const lead = original ? (/^\s*/.exec(original)?.[0] ?? "") : style.lead;
     if (!chunks.length) return [this.text(`${lead}${wanted}`)];
     const [first, rest] = this.splitFirst(chunks);
-    const firstText = this.materialize(first);
-    const blankFirst = firstText.trim() === "";
+    const blankFirst = this.materialize(first).trim() === "";
     const fits =
       original !== null && original.trim() === wanted && (blankFirst || /\s$/.test(original));
-    // Indented code opening the item needs a single space: more would be part of the code.
-    const space = /^ {4}/.test(firstText)
-      ? " "
-      : (original && /\s+$/.exec(original)?.[0]) || spacing;
+    // Under a new marker the first line starts at another column.
+    const firstText = this.materialize(first, !fits);
+    // Indented code opening the item needs a single space: more would be part of the code. So
+    // does text already indented, when the usual spacing would take it to four spaces or more.
+    const opening = /^ */.exec(firstText)?.[0].length ?? 0;
+    const usual = (original && /\s+$/.exec(original)?.[0]) || spacing;
+    const space = opening >= 4 || opening + columns(usual, 0) > 4 ? " " : usual;
     const prefix = fits ? (original as string) : `${lead}${wanted}${blankFirst ? "" : space}`;
     // The content starts after the spaces that follow the marker, unless they are more than four.
     const marker = prefix.trimEnd();
-    const gap =
-      columns(prefix, col) - columns(marker, col) + (/^ */.exec(firstText)?.[0].length ?? 0);
-    const width = columns(marker, col) + (blankFirst || gap > 4 ? 1 : gap);
-    const indent = " ".repeat(width);
+    const gap = columns(prefix, col) - columns(marker, col) + opening;
+    const absorbs = !blankFirst && gap <= 4;
+    const width = columns(marker, col) + (absorbs ? gap : 1);
+    // Spaces opening the first line become part of the marker's gap: the other lines move left by
+    // as much, unless one of them has fewer and would fall out of the item.
+    const absorbed = absorbs ? opening : 0;
     const reuse = original !== null && columns(original, col) === columns(prefix, col);
-    const indented = (line: string) => (line.trim() === "" ? "" : indent);
-    if (!fits && thematicBreak(prefix + (splitLines(firstText)[0] ?? "").trimEnd())) {
-      // The content starts on the line after the marker instead.
-      return [this.raw(prefix.trimEnd() + this.eol), ...this.lift(chunks, null, indented)];
+    const shifts =
+      reuse ||
+      rest.every((chunk) =>
+        splitLines(this.materialize(chunk, true)).every(
+          (line) => line.trim() === "" || (/^ */.exec(line)?.[0].length ?? 0) >= absorbed,
+        ),
+      );
+    if (!shifts || (!fits && thematicBreak(prefix + (splitLines(firstText)[0] ?? "").trimEnd()))) {
+      // The content starts on the line after the marker instead, every line in its place.
+      const under = " ".repeat(columns(marker, col) + 1);
+      return [
+        this.raw(marker + this.eol),
+        ...this.lift(chunks, null, (line) => (line.trim() === "" ? "" : under)),
+      ];
     }
+    const indent = " ".repeat(width - absorbed);
+    const indented = (line: string) => (line.trim() === "" ? "" : indent);
     const head = fits
       ? this.lift([first], list, () => prefix)
       : [{ kind: "text", text: prefix + firstText, level: null, line: -1 } as Chunk];
@@ -658,7 +590,7 @@ class Writer {
   }
 
   /** Chunks for a list item, at the level of the list it was parsed in. */
-  private item(node: Node, record: BlockRecord | null, tight: boolean): Chunk[] {
+  private item(node: Node, pos: number, record: BlockRecord | null, tight: boolean): Chunk[] {
     if (record && this.unchanged(node, record)) {
       return [{ kind: "lines", level: record.parent, from: record.start, to: record.end }];
     }
@@ -673,7 +605,7 @@ class Writer {
       inner.push(this.raw(this.eol));
       if (!canFollowParagraph(node.child(1))) inner.push(this.raw(this.eol));
     }
-    inner.push(...this.children(node, record, record !== null, { tight }));
+    inner.push(...this.children(node, pos + 1, record, { tight }));
     if (trail) inner.push(trail);
     if (!inner.length) return box ? [this.text(box.trimEnd())] : [];
 
@@ -718,8 +650,9 @@ class Writer {
     const { prefix, rest } = splitLine(this.source, record, line);
     if (!prefix) return chunks;
     return chunks.flatMap((chunk): Chunk[] => {
-      if (chunk.level !== record || chunk.kind !== "lines" || chunk.from > line || chunk.to <= line)
-        return [chunk];
+      if (chunk.level !== record) return [chunk];
+      if (chunk.kind === "text") return chunk.line === line ? [{ ...chunk, line: -1 }] : [chunk];
+      if (chunk.from > line || chunk.to <= line) return [chunk];
       const parts: Chunk[] = [];
       if (chunk.from < line) parts.push({ ...chunk, to: line });
       parts.push(this.raw(rest + this.source.lines.eolOf(line)));
@@ -728,10 +661,10 @@ class Writer {
     });
   }
 
-  private table(node: Node, record: BlockRecord | null): Chunk[] {
+  private table(node: Node, pos: number, record: BlockRecord | null): Chunk[] {
     const rows: Chunk[] = [];
-    node.forEach((row, _offset, index) => {
-      const rowRecord = this.claim(row);
+    node.forEach((row, offset, index) => {
+      const rowRecord = this.claim(row, pos + 1 + offset);
       const inPlace = record && rowRecord?.parent === record ? rowRecord : null;
       if (inPlace && this.unchanged(row, inPlace)) {
         rows.push({ kind: "lines", level: record, from: inPlace.start, to: inPlace.end });
@@ -759,31 +692,63 @@ class Writer {
       out +=
         frontmatter === original?.value ? lines.slice(0, bodyStart) : this.newLines(frontmatter);
     }
-    const chunks: Chunk[] = [];
     const firstStart = top[0]?.start ?? lines.count;
     // Blank lines under a removed frontmatter go with it.
-    if (frontmatter !== null || !original)
-      chunks.push({ kind: "lines", level: null, from: bodyStart, to: firstStart });
+    const head: Chunk[] =
+      frontmatter !== null || !original
+        ? [{ kind: "lines", level: null, from: bodyStart, to: firstStart }]
+        : [];
     this.doc = doc;
     this.staleLabels = changedLabels(this.source.env, this.current().env);
-    this.assignOwners(doc);
-    const body = this.children(doc, null, true, { tight: false });
+    this.assignOwners(doc, 0, null);
+    for (const [sid, { score }] of this.owners) {
+      if (score >= 4) this.whole.add(this.source.records.get(sid) as BlockRecord);
+    }
+    const body = this.children(doc, 0, null, { tight: false });
     if (frontmatter !== null && !original && firstStart === bodyStart && body.length)
       out += this.eol;
-    chunks.push(...body);
     const last = top[top.length - 1];
-    if (last) chunks.push({ kind: "lines", level: null, from: last.end, to: lines.count });
-    let text = this.join(chunks);
-    if (
-      frontmatter === null &&
-      text.startsWith("---") &&
-      findFrontmatter(new LineIndex(text, false))
-    ) {
-      // A rule moved to the top must not turn the text down to the next `---` into frontmatter.
-      text = `***${text.slice(3)}`;
-    }
-    out += text;
+    const tail: Chunk[] = last
+      ? [{ kind: "lines", level: null, from: last.end, to: lines.count }]
+      : [];
+    const settled = this.settle(body, frontmatter === null && this.join(head) === "");
+    out += this.join([...head, ...settled, ...tail]);
     return lines.finalEol ? out : stripFinalEol(out);
+  }
+
+  /** `body` with the blocks that do not read back as the document rewritten (see `settle`). */
+  private settle(body: Chunk[], atStart: boolean): Chunk[] {
+    const { groups } = this;
+    const end = (i: number) => groups[i + 1]?.sepStart ?? body.length;
+    const text = (from: number, to: number) => this.join(body.slice(from, to));
+    const group = (i: number) => groups[i] as Group;
+    const blocks: WrittenBlocks = {
+      count: groups.length,
+      node: (i) => group(i).node,
+      sep: (i) => text(group(i).sepStart, group(i).bodyStart),
+      body: (i) => text(group(i).bodyStart, end(i)),
+      verbatim: (i) => group(i).verbatim,
+      anchored: (i) => group(i).anchored,
+      last: (i) => group(i).last,
+      marker: (i) => group(i).marker,
+      moved: this.moved,
+    };
+    const live = this.current();
+    const rewritten = settle(blocks, {
+      env: live.env,
+      notes: live.env.footnotes ?? new Set(),
+      eol: this.eol,
+      atStart,
+      verified: verifiedWindows(this.source, this.definitionsKey),
+    });
+    if (!rewritten.size) return body;
+    const out: Chunk[] = [];
+    groups.forEach((group, i) => {
+      const replaced = rewritten.get(i);
+      if (replaced === undefined) out.push(...body.slice(group.sepStart, end(i)));
+      else out.push(this.raw(replaced));
+    });
+    return out;
   }
 
   /** Concatenates top-level chunks, copying runs of consecutive original lines in one slice. */

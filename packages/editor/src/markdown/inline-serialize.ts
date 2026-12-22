@@ -1,5 +1,11 @@
 import type { Mark, Node } from "prosemirror-model";
-import { type EscapeLevel, escapeText, isAsciiPunct, whitespaceEntity } from "./escape.ts";
+import {
+  type EscapeLevel,
+  escapeText,
+  isAsciiPunct,
+  isFlankingSpace,
+  whitespaceEntity,
+} from "./escape.ts";
 import { inlineChildren } from "./expel.ts";
 import { imageFromHtml } from "./inline-parse.ts";
 import { md } from "./md.ts";
@@ -17,8 +23,10 @@ interface OpenMark {
 }
 
 const DELIMITED = new Set(["em", "strong", "strike"]);
-const WHITESPACE = /\s/u;
+const DELIMITERS: Record<string, string> = { em: "_", strong: "**", strike: "~~" };
+const FOOTNOTE_LINE = /(?:^|\n) {0,3}\[\^[^\]\s]+\]$/;
 const PUNCTUATION = /[\p{P}\p{S}]/u;
+const LONE_SURROGATE = /^[\ud800-\udfff]$/;
 const ESCAPE_OR_ENTITY_END =
   /(?:(?:^|[^\\])(?:\\\\)*\\[!-/:-@[-`{-~]|&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);)$/;
 
@@ -31,8 +39,9 @@ function lastChar(text: string): string {
 
 /** How a character counts for opening and closing emphasis. */
 function charClass(ch: string): "space" | "punct" | "other" {
-  if (!ch || WHITESPACE.test(ch)) return "space";
-  return PUNCTUATION.test(ch) ? "punct" : "other";
+  if (!ch || isFlankingSpace(ch)) return "space";
+  // markdown-it reads half of a surrogate pair, left alone by an edit, as punctuation.
+  return PUNCTUATION.test(ch) || LONE_SURROGATE.test(ch) ? "punct" : "other";
 }
 
 function characterReference(ch: string): string {
@@ -117,11 +126,18 @@ function literalSource(node: Node): string | null {
   return meaning.repeat(count) === text ? src.repeat(count) : null;
 }
 
-function codeSpan(content: string, table: boolean): string {
+/**
+ * `content` as a code span. `padded`: with a space inside each backtick fence even when not
+ * needed, so that a `]:` in it cannot end the label of a definition (`[`a]:b`](/u)`), which
+ * would need a destination right after it.
+ */
+function codeSpan(content: string, table: boolean, padded: boolean): string {
   let size = 1;
   while (new RegExp(`(?:^|[^\`])\`{${size}}(?:[^\`]|$)`).test(content)) size++;
   const fence = "`".repeat(size);
-  const pad = /^[`\s]|[`\s]$/.test(content) && content.trim() !== "" ? " " : "";
+  // Only spaces (U+0020) are stripped, and not from a span of nothing else.
+  const needed = padded || /^[` \r\n]|[` \r\n]$/.test(content);
+  const pad = needed && /[^ ]/.test(content) ? " " : "";
   const body = table ? content.replace(/\|/g, "\\|") : content;
   return fence + pad + body + pad + fence;
 }
@@ -130,7 +146,7 @@ function codeSpan(content: string, table: boolean): string {
 function codeContent(markup: string): string {
   const fence = /^`+/.exec(markup)?.[0].length ?? 0;
   const inner = markup.slice(fence, markup.length - fence).replace(/\r\n|\r|\n/g, " ");
-  return /^ .* $/s.test(inner) && inner.trim() !== "" ? inner.slice(1, -1) : inner;
+  return /^ .* $/s.test(inner) && /[^ ]/.test(inner) ? inner.slice(1, -1) : inner;
 }
 
 function linkDestination(href: string): string {
@@ -180,7 +196,7 @@ class InlineWriter {
     this.context = context;
     this.level = level;
     this.env = env;
-    this.children = inlineChildren(parent);
+    this.children = inlineChildren(parent, level === 2);
   }
 
   write(): string {
@@ -263,7 +279,11 @@ class InlineWriter {
 
   private protectTrailingWhitespace(): void {
     const entity = whitespaceEntity(this.out.slice(-1));
-    if (entity) this.out = this.out.slice(0, -1) + entity;
+    if (!entity) return;
+    const before = this.out.slice(0, -1);
+    // A backslash left before the `&` would escape it.
+    const dangling = (/\\*$/.exec(before)?.[0].length ?? 0) % 2 === 1;
+    this.out = before + (dangling ? "\\" : "") + entity;
   }
 
   /** Writes a whole `<url>` or bare URL link in one go when its text is the URL itself. */
@@ -301,6 +321,9 @@ class InlineWriter {
   }
 
   private delimiter(mark: Mark): string {
+    // The most careful level gives each mark its own character, so no run of one can close or
+    // split a run of another (`***a*b**` is not what it seems).
+    if (this.level === 2) return DELIMITERS[mark.type.name] ?? "";
     const safe = this.level > 0;
     // Right after a closing `*`, another `*` would make one run with it.
     const afterStar = safe && this.flank?.side === "close" && this.flank.char === "*";
@@ -323,8 +346,10 @@ class InlineWriter {
   private openMark(mark: Mark): void {
     let markup: string;
     if (mark.type.name === "link") markup = "[";
-    else if (mark.type.name === "html_tag") markup = mark.attrs.open;
-    else markup = this.delimiter(mark);
+    else if (mark.type.name === "html_tag") {
+      this.protectHtmlStart();
+      markup = mark.attrs.open;
+    } else markup = this.delimiter(mark);
     if (isDelimited(mark)) this.emitDelimiter(markup, "open");
     else this.emit(markup);
     this.stack.push({ mark, markup, at: this.out.length });
@@ -360,7 +385,8 @@ class InlineWriter {
 
   private linkTail(mark: Mark, text: string): string {
     const { href, title, kind, ref } = mark.attrs;
-    if (kind === "ref") {
+    // The most careful level spells the destination out: `[label]` then `:` would define it.
+    if (kind === "ref" && this.level < 2) {
       const label = ref === null || ref === "" ? text : (ref as string);
       const target = this.env.references?.[md.utils.normalizeReference(label)];
       if (target && target.href === href && (target.title || null) === title) {
@@ -396,7 +422,8 @@ class InlineWriter {
       const reach = (mark: Mark) => this.reach(mark, index + 1);
       return openingChar(opening.reduce((a, b) => (reach(b) > reach(a) ? b : a)));
     }
-    if (!next) return "";
+    // A cell's text is followed by the `|` closing it.
+    if (!next) return this.context === "cell" ? "|" : "";
     if (next.type.name === "hard_break" && this.htmlBreak(next, index + 1)) return "<";
     if (!next.isText) return firstWritten(next);
     if (hasMark(next, "code")) return "`";
@@ -438,8 +465,26 @@ class InlineWriter {
         !nextNode || nextNode.type.name === "soft_break" || nextNode.type.name === "hard_break",
       prev: head ? ";" : this.out.slice(-1),
       next: tail ? "&" : this.nextChar(index),
+      around: { before: this.plainText(index, -1), after: this.plainText(index, 1) },
     });
-    this.emit(head + escaped + tail);
+    // A footnote reference opening a line, then `:`, would define the footnote.
+    const colon = !head && escaped.startsWith(":") && FOOTNOTE_LINE.test(this.out);
+    this.emit(head + (colon ? "\\" : "") + escaped + tail);
+  }
+
+  /**
+   * Text of the text nodes next to the child at `index`, going by `step`, as long as no markup
+   * is written between them.
+   */
+  private plainText(index: number, step: 1 | -1): string {
+    const marks = markupMarks(this.children[index] as Node);
+    let text = "";
+    for (let i = index + step; text.length < 256; i += step) {
+      const node = this.children[i];
+      if (!node?.isText || hasMark(node, "code") || !sameMarks(markupMarks(node), marks)) break;
+      text = step > 0 ? text + node.text : node.text + text;
+    }
+    return text;
   }
 
   private code(index: number): number {
@@ -455,8 +500,12 @@ class InlineWriter {
     }
     const markup =
       (first.marks.find((mark) => mark.type.name === "code")?.attrs.markup as string) ?? "";
+    // A heading or a cell is one line, so a span from a paragraph that ran over two is not kept.
+    const padded = this.level === 2;
     const kept =
+      !padded &&
       markup &&
+      (this.context === "block" || !/[\r\n]/.test(markup)) &&
       codeContent(markup) === content &&
       this.children
         .slice(index, end)
@@ -464,13 +513,15 @@ class InlineWriter {
           node.marks.some((mark) => mark.type.name === "code" && mark.attrs.markup === markup),
         );
     if (kept) this.emit(this.context === "cell" ? markup.replace(/\|/g, "\\|") : markup);
-    else this.emit(codeSpan(content, this.context === "cell"));
+    else this.emit(codeSpan(content, this.context === "cell", padded));
     return end;
   }
 
   private image(node: Node): string {
     const { src, alt, title, width, height, html, kind, ref } = node.attrs;
-    if (html && htmlStillMatches(node)) return html;
+    if (html && htmlStillMatches(node)) {
+      return this.oneLine(html);
+    }
     if (html || width || height) return imageTag(node);
     const altText = escapeText(alt, {
       level: this.level,
@@ -481,7 +532,8 @@ class InlineWriter {
       prev: "[",
       next: "]",
     });
-    if (kind === "ref") {
+    // The most careful level spells the destination out: `[label]` then `:` would define it.
+    if (kind === "ref" && this.level < 2) {
       const label = ref === null || ref === "" ? alt : (ref as string);
       const target = this.env.references?.[md.utils.normalizeReference(label)];
       if (target && target.href === src && (target.title || null) === title) {
@@ -491,8 +543,21 @@ class InlineWriter {
     return `![${altText}](${linkDestination(src)}${linkTitle(title)})`;
   }
 
+  /**
+   * A heading or a cell is one line: line breaks in raw source become the spaces they mean. The
+   * most careful level does the same everywhere, as a line of raw source could open a block (a
+   * tab before `>` reaches fewer columns in a quote), except in TeX holding `%`, whose comment
+   * would run on.
+   */
+  private oneLine(source: string, tex = false): string {
+    const careful = this.level === 2 && !(tex && source.includes("%"));
+    if (this.context === "block" && !careful) return source;
+    return source.replace(/[ \t]*(?:\r\n|\r|\n)\s*/g, " ");
+  }
+
   private mathInline(node: Node, index: number): string {
-    const { tex, delim } = node.attrs as { tex: string; delim: string };
+    const { delim } = node.attrs as { delim: string };
+    const tex = this.oneLine(node.attrs.tex, true);
     const next = this.children[index + 1];
     const digitAfter = !!next?.isText && /^\d/.test(next.text as string);
     const plain =
@@ -543,8 +608,12 @@ class InlineWriter {
    * whitespace at the edge of the block is not content.
    */
   private html(html: string): void {
+    this.protectHtmlStart();
+    this.emit(this.oneLine(html));
+  }
+
+  private protectHtmlStart(): void {
     if (this.out === "" && this.level > 0 && this.context === "block") this.out = "&#32;";
-    this.emit(html);
   }
 
   private node(node: Node, index: number): void {
@@ -567,7 +636,8 @@ class InlineWriter {
         this.emit(this.image(node));
         break;
       case "math_inline":
-        this.emit(this.mathInline(node, index));
+        // Without TeX it shows nothing, and markdown has no way to write it.
+        if (node.attrs.tex) this.emit(this.mathInline(node, index));
         break;
       case "html_inline":
         this.html(node.attrs.html);

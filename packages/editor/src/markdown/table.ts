@@ -39,8 +39,13 @@ function rowShape(line: string): RowShape {
   return { indent, leading, trailing, cells };
 }
 
+/** A first cell that, opening the line, could start a block (`# a`, `> a`, `1. a`, code). */
+const OPENS_BLOCK = /^(?: {4}|\s*(?:[#>+*=~`<[|:$-]|\d+[.)]))/;
+
 function joinRow(shape: RowShape, cells: string[]): string {
-  const leading = shape.leading || cells.length === 1 || (cells[0] as string).trim() === "";
+  const first = cells[0] as string;
+  const leading =
+    shape.leading || cells.length === 1 || first.trim() === "" || OPENS_BLOCK.test(first);
   const trailing =
     shape.trailing || cells.length === 1 || (cells[cells.length - 1] as string).trim() === "";
   return `${shape.indent}${leading ? "|" : ""}${cells.join("|")}${trailing ? "|" : ""}`;

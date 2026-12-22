@@ -7,7 +7,8 @@ import {
   type NodeType,
   Mark as PMMark,
 } from "prosemirror-model";
-import { INLINE_HTML_TAGS, schema } from "../schema.ts";
+import { schema } from "../schema.ts";
+import { closingTag, markTag, type TagItem } from "./html-tags.ts";
 import { md } from "./md.ts";
 import type { LinkSource } from "./rules/capture.ts";
 
@@ -15,8 +16,6 @@ const { nodes, marks: markTypes } = schema;
 
 const BR_TAG = /^<br\s*\/?>$/i;
 const IMG_TAG = /^<img\b/i;
-const OPEN_TAG = /^<([A-Za-z][A-Za-z0-9-]*)(?:\s[^>]*)?(?<!\/)>$/;
-const CLOSE_TAG = /^<\/([A-Za-z][A-Za-z0-9-]*)\s*>$/;
 const HTML_ATTR = /\s([A-Za-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 
 /** `kind` and `ref` of a link or image, from the source captured while parsing. */
@@ -66,19 +65,14 @@ export function imageFromHtml(html: string): Attrs {
   };
 }
 
-/** Index of the token closing the inline HTML element opened at `index`, or -1. */
-function closingTag(tokens: Token[], index: number, tag: string): number {
-  let depth = 0;
-  for (let i = index + 1; i < tokens.length; i++) {
-    const token = tokens[i] as Token;
-    if (token.type !== "html_inline") continue;
-    if (OPEN_TAG.exec(token.content)?.[1]?.toLowerCase() === tag) depth++;
-    else if (CLOSE_TAG.exec(token.content)?.[1]?.toLowerCase() === tag) {
-      if (depth === 0) return i;
-      depth--;
-    }
-  }
-  return -1;
+const TEXT_TOKENS = new Set(["text", "text_special", "code_inline"]);
+
+function tagItems(tokens: Token[]): TagItem[] {
+  return tokens.map((token) => ({
+    html: token.type === "html_inline" ? token.content : null,
+    // Delimiters used up by emphasis are left as empty text tokens.
+    text: TEXT_TOKENS.has(token.type) && token.content !== "",
+  }));
 }
 
 class InlineBuilder {
@@ -87,6 +81,11 @@ class InlineBuilder {
   /** Marks in the order they were opened; the same mark can be open twice (`*a *b* c*`). */
   private readonly opened: Mark[] = [];
   private readonly closers = new Map<number, Mark>();
+  private readonly tags: TagItem[];
+
+  constructor(tokens: Token[]) {
+    this.tags = tagItems(tokens);
+  }
 
   text(text: string, marks: readonly Mark[] = this.marks): void {
     if (!text) return;
@@ -132,8 +131,8 @@ class InlineBuilder {
 
   /** A paired inline tag becomes the html_tag mark; anything else stays raw html. */
   private htmlTag(tokens: Token[], index: number, html: string): void {
-    const tag = OPEN_TAG.exec(html)?.[1]?.toLowerCase();
-    const close = tag && INLINE_HTML_TAGS.has(tag) ? closingTag(tokens, index, tag) : -1;
+    const tag = markTag(html);
+    const close = tag ? closingTag(this.tags, index, tag) : -1;
     if (tag && close >= 0) {
       const mark = markTypes.html_tag.create({
         tag,
@@ -216,7 +215,7 @@ class InlineBuilder {
 
 /** Inline nodes for the children of a markdown-it `inline` token. */
 export function inlineNodes(tokens: Token[]): Node[] {
-  const builder = new InlineBuilder();
+  const builder = new InlineBuilder(tokens);
   for (let i = 0; i < tokens.length; i++) builder.token(tokens, i);
   return builder.out;
 }

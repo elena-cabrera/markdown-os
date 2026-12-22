@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown, serializeMarkdown } from "../../../src/markdown/index.ts";
-import { corpusFiles, random, specExamples } from "./helpers.ts";
+import { random } from "./fuzz/random.ts";
+import { corpusFiles, specExamples } from "./helpers.ts";
 
 function roundTrip(text: string): string {
   const { doc, source } = parseMarkdown(text);

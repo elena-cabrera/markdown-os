@@ -1,5 +1,6 @@
 import { type Attrs, type Mark, type Node, Mark as PMMark } from "prosemirror-model";
 import { inlineChildren } from "./expel.ts";
+import { tagged } from "./html-tags.ts";
 
 /**
  * Attributes that record how something was written rather than what it is. Two documents that
@@ -47,20 +48,31 @@ function sameMarks(a: readonly Mark[], b: readonly Mark[]): boolean {
   });
 }
 
-type InlineItem = { text: string; marks: readonly Mark[] } | { node: Node };
+type InlineItem =
+  | { text: string; marks: readonly Mark[] }
+  | { node: Node }
+  | { html: string; marks: readonly Mark[] };
 
 /**
- * Inline content with adjacent text merged when it only differed in `literal` marks. A soft
- * break is a space written as a line break, so it compares as one.
+ * Inline content with adjacent text merged when it only differed in `literal` marks, and HTML
+ * tags as the raw tags they render as (a tag mark over a space and two tags around a line break
+ * are the same). A soft break is a space written as a line break, so it compares as one.
  */
 function inlineItems(parent: Node): InlineItem[] {
   const items: InlineItem[] = [];
-  for (const child of inlineChildren(parent)) {
+  for (const piece of tagged(inlineChildren(parent, true))) {
+    if (typeof piece === "string") {
+      items.push({ html: piece, marks: [] });
+      continue;
+    }
+    const child = piece.mark(piece.marks.filter((mark) => mark.type.name !== "html_tag"));
     const last = items[items.length - 1];
     const text = child.type.name === "soft_break" ? " " : child.text;
     if (text !== undefined && last && "text" in last && sameMarks(last.marks, child.marks)) {
       last.text += text;
     } else if (text !== undefined) items.push({ text, marks: child.marks });
+    else if (child.type.name === "html_inline")
+      items.push({ html: child.attrs.html, marks: child.marks });
     else items.push({ node: child });
   }
   trimEdge(items, 0, /^[ \t]+/);
@@ -81,8 +93,24 @@ function trimEdge(items: InlineItem[], index: number, pattern: RegExp): void {
  * but text can be inside a code span.
  */
 function writable(node: Node): readonly Mark[] {
-  if (node.type.name === "hard_break") return [];
-  return node.marks.filter((mark) => mark.type.name !== "code");
+  return node.type.name === "hard_break" ? [] : withoutCode(node.marks);
+}
+
+function withoutCode(marks: readonly Mark[]): readonly Mark[] {
+  return marks.filter((mark) => mark.type.name !== "code");
+}
+
+/**
+ * Attributes of an inline atom. A line break inside TeX or an HTML tag is a space, and a heading
+ * or a cell can only write it as one.
+ */
+function atomAttrs(node: Node): Attrs {
+  if (node.type.name === "math_inline") return { ...node.attrs, tex: oneLine(node.attrs.tex) };
+  return node.attrs;
+}
+
+function oneLine(source: string): string {
+  return source.replace(/[ \t]*(?:\r\n|\r|\n)\s*/g, " ");
 }
 
 /** Same inline content, ignoring how it is written. */
@@ -94,12 +122,18 @@ export function sameInline(a: Node, b: Node): boolean {
     const other = right[i] as InlineItem;
     if ("text" in item)
       return "text" in other && item.text === other.text && sameMarks(item.marks, other.marks);
+    if ("html" in item)
+      return (
+        "html" in other &&
+        oneLine(item.html) === oneLine(other.html) &&
+        sameMarks(withoutCode(item.marks), withoutCode(other.marks))
+      );
     return (
       "node" in other &&
       item.node.type === other.node.type &&
       sameAttrs(
-        item.node.attrs,
-        other.node.attrs,
+        atomAttrs(item.node),
+        atomAttrs(other.node),
         item.node.type.name === "image" ? IMAGE_MARKUP : MARKUP_ATTRS,
       ) &&
       sameMarks(writable(item.node), writable(other.node))
@@ -107,9 +141,45 @@ export function sameInline(a: Node, b: Node): boolean {
   });
 }
 
+/**
+ * TeX as a math block can hold it. Blank lines would end the block (display math ignores them)
+ * and so would a line ending in `$$` (not valid TeX there): it gets a `%` comment after it.
+ */
+export function writableTex(tex: string): string {
+  return tex
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => (line.trimEnd().endsWith("$$") ? `${line} %` : line))
+    .join("\n");
+}
+
+/**
+ * Raw HTML or a definition without the indentation of its lines: the browser ignores it in
+ * HTML, and in a definition it only says where the definition goes on, which the container it
+ * is written in changes.
+ */
+export function unindented(source: string): string {
+  return source.replace(/^[ \t]+/gm, "");
+}
+
+/**
+ * Raw HTML as the browser renders it: no indentation, no blank lines at the end (an HTML block
+ * left open, such as a comment, takes the blank line after it).
+ */
+function renderedHtml(node: Node): string {
+  return unindented(node.attrs.html).trimEnd();
+}
+
 /** Same content, ignoring block ids and how it is written (markup attributes, escapes, entities). */
 export function sameContent(a: Node, b: Node): boolean {
-  if (a.type !== b.type || !sameAttrs(a.attrs, b.attrs)) return false;
+  if (a.type !== b.type) return false;
+  if (a.type.name === "math_block") return writableTex(a.attrs.tex) === writableTex(b.attrs.tex);
+  if (a.type.name === "html_block") return renderedHtml(a) === renderedHtml(b);
+  if (a.type.name === "source_block")
+    return (
+      a.attrs.kind === b.attrs.kind && unindented(a.attrs.source) === unindented(b.attrs.source)
+    );
+  if (!sameAttrs(a.attrs, b.attrs)) return false;
   if (a.inlineContent) return sameInline(a, b);
   if (a.isText) return a.text === b.text;
   if (a.childCount !== b.childCount) return false;
