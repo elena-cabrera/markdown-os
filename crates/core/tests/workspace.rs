@@ -40,7 +40,10 @@ fn opening_a_markdown_file_gives_file_mode_with_its_canonical_path() {
     assert_eq!(info.kind, WorkspaceKind::File);
     assert_eq!(info.file.as_deref(), Some("Notes.MD"));
     let canonical = fs::canonicalize(dir.path().join("Notes.MD")).unwrap();
-    assert_eq!(info.location.as_deref(), canonical.to_str());
+    let location = info.location.unwrap();
+    assert_eq!(fs::canonicalize(&location).unwrap(), canonical);
+    // People read this path, so it has no verbatim prefix on Windows.
+    assert!(!location.starts_with(r"\\?\"), "{location}");
     assert_eq!(workspace.list(), ["Notes.MD"]);
 }
 
