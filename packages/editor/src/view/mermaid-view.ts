@@ -99,10 +99,12 @@ export class MermaidView implements NodeView {
   private fit(width: number, height: number) {
     const svg = this.stage.querySelector("svg");
     if (!svg || !width || !height) return;
-    const maxHeight = Number.parseFloat(getComputedStyle(this.canvas).maxHeight) || 420;
+    const style = getComputedStyle(this.canvas);
+    const maxHeight = Number.parseFloat(style.maxHeight) || 420;
+    const gutters = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
     const scale = Math.min(
       1,
-      (this.canvas.clientWidth - 20) / width,
+      (this.canvas.clientWidth - gutters) / width,
       Math.max(120, maxHeight - 20) / height,
     );
     svg.style.width = `${Math.round(width * scale)}px`;

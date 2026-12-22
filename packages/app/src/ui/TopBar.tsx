@@ -8,7 +8,7 @@ const PHONE_QUERY = "(max-width: 600px)";
 
 export function TopBar() {
   const app = useApp();
-  const { workspace, layout, status, editor } = app;
+  const { workspace, layout, status, editor, platform } = app;
   const doc = workspace.active.value;
   const kind = workspace.info.value.kind;
   const path = doc ? (kind === "file" ? basename(doc.path.value) : doc.path.value) : null;
@@ -66,7 +66,7 @@ export function TopBar() {
       </div>
       <div class="current-path">{path && <span>{path}</span>}</div>
       <div class="top-bar-right">
-        {kind === "browser" && (
+        {platform.kind === "web" && (
           <button
             type="button"
             class="text-btn"

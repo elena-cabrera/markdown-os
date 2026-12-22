@@ -450,10 +450,18 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 10px;
+  /* The right gutter holds the zoom buttons, so a fitted diagram never runs under them. */
+  --zoom-gutter: calc(28px + 8px);
+  padding: 10px calc(10px + var(--zoom-gutter)) 10px 10px;
   min-height: 120px;
   max-height: var(--mermaid-max-height, 420px);
   overflow: auto;
+}
+
+/* The same room on the left, so diagrams stay centred, given up first when one needs the width. */
+.md-mermaid-canvas::before {
+  content: "";
+  flex: 0 1000 var(--zoom-gutter);
 }
 
 .md-mermaid-stage {

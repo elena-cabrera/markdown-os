@@ -5,6 +5,8 @@
  */
 :root,
 [data-theme="light"] {
+  /* Third dot of the theme menu swatch: the accent, or the muted text where the accent is the text colour. */
+  --swatch-accent: var(--text-muted);
   color-scheme: light;
   /* Neutral palette aligned with the landing page (site/index.html). */
   --bg: #f5f5f5;
@@ -110,6 +112,7 @@
 }
 
 [data-theme="dark"] {
+  --swatch-accent: var(--text-muted);
   color-scheme: dark;
   /* Neutral charcoal — no blue slate, no warm brown. */
   --bg: #121212;
@@ -211,6 +214,7 @@
 }
 
 [data-theme="dracula"] {
+  --swatch-accent: var(--accent);
   color-scheme: dark;
   --bg: #282a36;
   --panel-bg: #44475a;
@@ -310,6 +314,7 @@
 }
 
 [data-theme="nord-light"] {
+  --swatch-accent: var(--accent);
   color-scheme: light;
   --bg: #eceff4;
   --panel-bg: #e5e9f0;
@@ -394,6 +399,7 @@
 }
 
 [data-theme="nord-dark"] {
+  --swatch-accent: var(--accent);
   color-scheme: dark;
   --bg: #2e3440;
   --panel-bg: #3b4252;
@@ -493,6 +499,7 @@
 }
 
 [data-theme="lofi"] {
+  --swatch-accent: var(--accent);
   color-scheme: light;
   --bg: #f5f5f5;
   --panel-bg: #ffffff;

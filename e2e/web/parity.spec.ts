@@ -262,6 +262,49 @@ test("Export to PDF prints only the document, in the light theme, on A4", async 
   expect(pdf.links).toContain("https://example.com/page");
 });
 
+test("a wide table prints in a smaller font, breaking words only when nothing else fits", async ({
+  page,
+}) => {
+  const words = ["Measurement", "Calibration", "Temperature", "Description", "Information"];
+  const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const wide = [...words, ...words.slice(0, 3)];
+  const table = [row(wide), row(wide.map(() => "-")), row(wide)].join("\n");
+  const token = "x".repeat(400);
+  await openDoc(page, `# Tables\n\n${table}\n\nThen:\n\n| a | b |\n| - | - |\n| ${token} | b |\n`);
+  await page.evaluate(() => {
+    window.print = () => {
+      const copy = document.getElementById("print-root")?.cloneNode(true) as HTMLElement;
+      setTimeout(() => document.body.append(copy));
+    };
+  });
+  await page.getByRole("button", { name: "Open options menu" }).click();
+  await page.getByRole("menuitem", { name: "Export to PDF" }).click();
+  await expect(page.locator("#print-root table")).toHaveCount(2);
+  // Lay the copy out as on paper: A4 minus the @page margins is 186 mm, 703 CSS px.
+  await page.setViewportSize({ width: 703, height: 900 });
+  await page.emulateMedia({ media: "print" });
+
+  const layout = await page.locator("#print-root").evaluate((root) =>
+    [...root.querySelectorAll("table")].map((table) => {
+      const broken = [...table.querySelectorAll("th, td")].filter((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getClientRects().length > 1;
+      });
+      return {
+        fits: table.offsetWidth <= (table.parentElement?.clientWidth ?? 0),
+        fontSize: Number.parseFloat(getComputedStyle(table).fontSize),
+        broken: broken.length,
+      };
+    }),
+  );
+  const [shrunk, unbreakable] = layout;
+  expect(shrunk).toMatchObject({ fits: true, broken: 0 });
+  expect(shrunk?.fontSize).toBeLessThan(15);
+  expect(unbreakable).toMatchObject({ fits: true });
+  expect(unbreakable?.broken).toBeGreaterThan(0);
+});
+
 const THEMES = ["light", "dark", "dracula", "nord-light", "nord-dark", "lofi"];
 
 for (const theme of THEMES) {

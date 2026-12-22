@@ -55,4 +55,28 @@ describe("layout", () => {
       );
     }
   });
+
+  it("fits a wide diagram beside its zoom buttons, not under them", async () => {
+    h = setup(
+      "```mermaid\ngraph LR\n  A[Alpha start node] --> B[Beta middle node] --> C[Gamma node] --> D[Delta node] --> E[Epsilon end node]\n```",
+    );
+    const svg = () => h.mount.querySelector(".md-mermaid-stage svg");
+    await expect.poll(svg, { timeout: 15_000 }).not.toBeNull();
+    const diagram = (svg() as Element).getBoundingClientRect();
+    const buttons = h.mount.querySelector(".md-zoom-controls")?.getBoundingClientRect() as DOMRect;
+    expect(diagram.width).toBeGreaterThan(300);
+    expect(diagram.right).toBeLessThanOrEqual(buttons.left);
+  });
+
+  it("centres a diagram that fits", async () => {
+    h = setup("```mermaid\ngraph LR\n  A --> B\n```");
+    const svg = () => h.mount.querySelector(".md-mermaid-stage svg");
+    await expect.poll(svg, { timeout: 15_000 }).not.toBeNull();
+    const middle = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      return (left + right) / 2;
+    };
+    const canvas = h.mount.querySelector(".md-mermaid-canvas") as Element;
+    expect(Math.abs(middle(svg() as Element) - middle(canvas))).toBeLessThanOrEqual(1);
+  });
 });

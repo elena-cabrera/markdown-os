@@ -273,6 +273,12 @@ img {
   flex-wrap: wrap;
   gap: 12px;
 }
+/* Two buttons that wrap on a phone fill the width, instead of ending at two different lengths. */
+@media (max-width: 480px) {
+  .get .actions .btn {
+    flex: 1 1 auto;
+  }
+}
 .get .note {
   margin-top: 16px;
   color: var(--muted);

@@ -223,6 +223,23 @@
   place-self: center;
 }
 
+/* Each dot carries data-theme, so these tokens resolve to that theme's values. */
+.swatch span:nth-child(1) {
+  background: var(--bg);
+}
+
+.swatch span:nth-child(2) {
+  background: var(--text);
+}
+
+.swatch span:nth-child(3) {
+  background: var(--swatch-accent);
+}
+
+.swatch span:nth-child(4) {
+  background: var(--border);
+}
+
 .theme-list {
   position: absolute;
   top: 0;
@@ -326,6 +343,9 @@
 .tab-label {
   min-width: 0;
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: 0;
   padding: 0;
   background: none;
@@ -333,16 +353,20 @@
   font-size: 12px;
   line-height: 1.4;
   text-align: left;
+  cursor: pointer;
+}
+
+.tab-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
 }
 
 .tab-label:focus-visible {
   outline-offset: 4px;
 }
 
-.tab[data-deleted] .tab-label {
+.tab[data-deleted] .tab-name {
   text-decoration: line-through;
 }
 
@@ -371,13 +395,11 @@
 }
 
 .tab:hover .tab-close,
-.tab[data-active] .tab-close,
-.tab-close:focus-visible {
+.tab[data-active] .tab-close {
   opacity: 0.75;
 }
 
-.tab-close:hover,
-.tab-close:focus-visible {
+.tab-close:hover {
   opacity: 1;
   color: var(--text);
   background: var(--tab-toggle-bg);

@@ -48,7 +48,7 @@ async function openAndClose(page: Page): Promise<void> {
   await ui.treeItem("big.md").click();
   await expect(ui.tabs).toHaveText(["small.md", "big.md"]);
   await expect(ui.editor).toContainText("Benchmark document doc-100k.md");
-  await page.getByRole("button", { name: "Close big.md" }).click();
+  await page.getByRole("tab", { name: "big.md" }).press("Delete");
   await expect(ui.tabs).toHaveText(["small.md"]);
 }
 

@@ -1,5 +1,6 @@
 import { pdfFileName } from "../lib/file-names.ts";
 import type { App } from "./app-context.ts";
+import { fitTablesToPage } from "./print-tables.ts";
 
 /** Print the active document: a light, static copy goes into #print-root for `@media print`. */
 export async function exportPdf(app: App): Promise<void> {
@@ -15,6 +16,7 @@ export async function exportPdf(app: App): Promise<void> {
   try {
     root.append(await editor.renderForPrint(doc.session));
     document.body.append(root);
+    fitTablesToPage(root);
     const done = await platform.exportPdf(pdfFileName(document.title));
     if (done) status.saved("PDF exported");
     else status.restore(before);

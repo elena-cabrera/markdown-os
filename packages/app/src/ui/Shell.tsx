@@ -37,8 +37,11 @@ export function Shell() {
         )}
         <main class="main panel">
           <TopBar />
-          {workspace.hasTabs.value && workspace.tabs.value.length > 0 && <TabsBar />}
+          {workspace.hasTabs.value && <TabsBar />}
           <ViewArea />
+          {!workspace.ready.value && (
+            <p class="boot-message boot-overlay">Loading markdown document...</p>
+          )}
         </main>
       </div>
       {layout.dragging.value && (

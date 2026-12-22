@@ -5,17 +5,16 @@ import { PREF_KEYS, readPref, writePref } from "../lib/prefs.ts";
 export interface ThemeInfo {
   id: ThemeId;
   name: string;
-  /** Swatch colours, in the order v1 showed them. */
-  dots: [string, string, string, string];
+  dark: boolean;
 }
 
 export const THEMES: readonly ThemeInfo[] = [
-  { id: "light", name: "Default Light", dots: ["#f5f5f5", "#1a1a1a", "#666666", "#e8e8e8"] },
-  { id: "dark", name: "Default Dark", dots: ["#121212", "#e0e0e0", "#a0a0a0", "#2a2a2a"] },
-  { id: "dracula", name: "Dracula", dots: ["#282a36", "#f8f8f2", "#bd93f9", "#ff79c6"] },
-  { id: "nord-light", name: "Nord Light", dots: ["#eceff4", "#2e3440", "#5e81ac", "#81a1c1"] },
-  { id: "nord-dark", name: "Nord Dark", dots: ["#2e3440", "#eceff4", "#88c0d0", "#5e81ac"] },
-  { id: "lofi", name: "Lofi", dots: ["#f5f5f5", "#333333", "#555555", "#d4d4d4"] },
+  { id: "light", name: "Default Light", dark: false },
+  { id: "dark", name: "Default Dark", dark: true },
+  { id: "dracula", name: "Dracula", dark: true },
+  { id: "nord-light", name: "Nord Light", dark: false },
+  { id: "nord-dark", name: "Nord Dark", dark: true },
+  { id: "lofi", name: "Lofi", dark: false },
 ];
 
 export function isThemeId(value: string | null): value is ThemeId {
@@ -43,6 +42,11 @@ export class ThemeStore {
     media.addEventListener("change", (event) => {
       if (!isThemeId(readPref(PREF_KEYS.theme))) this.apply(event.matches ? "dark" : "light");
     });
+  }
+
+  /** Whether the user picked the theme in use, rather than it following the system. */
+  get picked(): boolean {
+    return isThemeId(readPref(PREF_KEYS.theme));
   }
 
   choose(theme: ThemeId): void {

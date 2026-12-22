@@ -102,6 +102,7 @@ html.booting .chrome * {
 }
 
 .main {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -126,6 +127,18 @@ html.booting .chrome * {
   place-content: center;
   color: var(--text-muted);
   font-size: 14px;
+}
+
+.boot-overlay {
+  position: absolute;
+  inset: 52px 0 0;
+  margin: 0;
+}
+
+/* Hidden until the first document is ready: what boot fills in would move them on screen. */
+.view-area[data-booting],
+.sidebar[data-booting] > * {
+  visibility: hidden;
 }
 
 .boot-bar {
@@ -228,10 +241,4 @@ html.booting .chrome * {
 .editor-scroll > * {
   max-width: 900px;
   margin-inline: auto;
-}
-
-.editor-scroll::after {
-  content: "";
-  display: block;
-  height: var(--editor-end-scroll-padding);
 }

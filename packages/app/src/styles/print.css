@@ -1,9 +1,57 @@
 /*
  * Printing and "Save as PDF": only the document copy in #print-root is shown. That copy carries
- * data-theme="light", so it prints in the light theme whatever the app uses.
+ * data-theme="light", so it prints in the light theme whatever the app uses. Its rules apply on
+ * screen too, where it is hidden except while ui/print-tables.ts measures it at the page width.
  */
 #print-root {
   display: none;
+  color: #1a1a1a;
+  font-size: 11pt;
+  line-height: 1.6;
+  /* WebKit clips the page at whole CSS pixels but lays it out at the fractional A4 width,
+     which cut the right border off full-width blocks. */
+  padding-inline-end: 1px;
+}
+
+/* The width of the printed page between its margins (A4 minus @page margins). */
+#print-root.measuring {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 186mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#print-root pre,
+#print-root code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#print-root table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* Paper cannot scroll: a table wider than the page gets a smaller font (ui/print-tables.ts). */
+#print-root .md-table {
+  overflow: visible;
+}
+
+#print-root :is(th, td) {
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+#print-root :is(th, td, th code, td code) {
+  overflow-wrap: break-word;
+}
+
+/* Only when the smallest font is still too wide may words break anywhere. */
+#print-root table.break-words :is(th, td, th code, td code) {
+  overflow-wrap: anywhere;
 }
 
 @page {
@@ -26,18 +74,6 @@
 
   #print-root {
     display: block;
-    color: #1a1a1a;
-    font-size: 11pt;
-    line-height: 1.6;
-    /* WebKit clips the page at whole CSS pixels but lays it out at the fractional A4 width,
-       which cut the right border off full-width blocks. */
-    padding-inline-end: 1px;
-  }
-
-  #print-root pre,
-  #print-root code {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   #print-root :is(tr, img, svg, figure, blockquote, pre, .md-mermaid, .md-math, .katex-display) {
@@ -55,22 +91,6 @@
   #print-root * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
-  }
-
-  #print-root table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  /* Paper cannot scroll: a wide table shrinks its cells to the page instead of being cut off. */
-  #print-root .md-table {
-    overflow: visible;
-  }
-
-  #print-root :is(th, td) {
-    min-width: 0;
-    padding: 4px 6px;
-    overflow-wrap: anywhere;
   }
 
   #print-root img {

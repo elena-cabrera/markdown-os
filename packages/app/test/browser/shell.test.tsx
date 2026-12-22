@@ -3,6 +3,10 @@ import { page, userEvent } from "vitest/browser";
 import { editorText, mountApp } from "./mount-app.ts";
 
 const tabs = () => [...document.querySelectorAll(".tab")].map((tab) => tab.textContent?.trim());
+const closeButton = (name: string) =>
+  [...document.querySelectorAll(".tab")]
+    .find((tab) => tab.querySelector(".tab-name")?.textContent === name)
+    ?.querySelector(".tab-close") as HTMLElement;
 
 describe("tabs and file tree", () => {
   test("opens files from the tree as tabs, marks edits dirty and saves them", async () => {
@@ -39,11 +43,30 @@ describe("tabs and file tree", () => {
       .element(page.getByRole("tab", { name: "c.md" }))
       .toHaveAttribute("aria-selected", "true");
 
-    await page.getByRole("button", { name: "Close c.md" }).click();
+    await page.elementLocator(closeButton("c.md")).click();
     await expect.poll(tabs).toEqual(["a.md×", "b.md×"]);
     await expect
       .element(page.getByRole("tab", { name: "b.md" }))
       .toHaveAttribute("aria-selected", "true");
+  });
+
+  test("Delete or Backspace closes the focused tab, and the tab list holds only tabs", async () => {
+    await mountApp({ "a.md": "A", "b.md": "B" });
+    for (const name of ["a.md", "b.md"]) await page.getByRole("treeitem", { name }).click();
+    const list = document.querySelector("[role=tablist]") as HTMLElement;
+    const exposed = [...list.querySelectorAll("button, [role]")].filter(
+      (el) => !el.closest("[aria-hidden=true]") && el.closest("[role=tab]") === null,
+    );
+    expect(exposed).toEqual([]);
+
+    (document.querySelector("[role=tab][aria-selected=true]") as HTMLElement).focus();
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(tabs).toEqual(["a.md×"]);
+    expect(document.activeElement?.textContent).toBe("a.md");
+
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(tabs).toEqual([]);
+    expect(document.querySelector(".tabs-bar")?.getAttribute("role")).toBeNull();
   });
 
   test("search filters the tree by name and says when nothing matches", async () => {
@@ -133,6 +156,32 @@ describe("menus and find", () => {
     expect(localStorage.getItem("markdown-os-theme")).toBe("lofi");
     await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
     await expect.element(page.getByRole("menuitem", { name: /Select theme/ })).toHaveFocus();
+  });
+
+  test("theme swatches show each theme's own colour tokens", async () => {
+    await mountApp({ "a.md": "" });
+    await page.getByRole("button", { name: "Open options menu" }).click();
+    await page.getByRole("menuitem", { name: /Select theme/ }).click();
+    const options = [...document.querySelectorAll<HTMLElement>("[role=option]")];
+    expect(options).toHaveLength(6);
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const asRgb = (color: string) => {
+      probe.style.color = color;
+      return getComputedStyle(probe).color;
+    };
+    for (const option of options) {
+      const id = option.dataset.themeId as string;
+      document.documentElement.dataset.theme = id;
+      const token = (name: string) =>
+        asRgb(getComputedStyle(document.documentElement).getPropertyValue(name));
+      const accent = token("--accent") === token("--text") ? "--text-muted" : "--accent";
+      const dots = [...option.querySelectorAll(".swatch > span")].map(
+        (dot) => getComputedStyle(dot).backgroundColor,
+      );
+      expect(dots, id).toEqual(["--bg", "--text", accent, "--border"].map(token));
+    }
+    probe.remove();
   });
 
   test("Mod+F opens find with focus and counts matches", async () => {

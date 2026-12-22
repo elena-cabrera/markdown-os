@@ -9,7 +9,12 @@ import { Toc } from "./Toc.tsx";
 export function Sidebar() {
   const { workspace, layout } = useApp();
   return (
-    <aside id="sidebar" class="sidebar panel" aria-label="Sidebar">
+    <aside
+      id="sidebar"
+      class="sidebar panel"
+      aria-label="Sidebar"
+      data-booting={!workspace.ready.value || undefined}
+    >
       <OpenButton />
       {workspace.hasTabs.value && (
         <Section name="Files" collapsed={layout.filesCollapsed} class="files-section">

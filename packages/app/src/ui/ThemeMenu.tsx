@@ -5,12 +5,14 @@ import { THEMES, themeInfo } from "../state/theme.ts";
 import { useApp } from "./app-context.ts";
 import { CheckIcon, Chevron } from "./icons.tsx";
 
-function Swatch({ dots }: { dots: readonly string[] }) {
+/** Four dots painted with the tokens of `theme` (see .swatch in topbar.css), so they cannot drift. */
+function Swatch({ theme }: { theme: ThemeId }) {
   return (
     <span class="swatch" aria-hidden="true">
-      {dots.map((color) => (
-        <span key={color} style={{ background: color }} />
-      ))}
+      <span data-theme={theme} />
+      <span data-theme={theme} />
+      <span data-theme={theme} />
+      <span data-theme={theme} />
     </span>
   );
 }
@@ -119,7 +121,7 @@ export function ThemeMenu() {
         onClick={() => (open.value ? hide(false) : show("current"))}
         onKeyDown={onToggleKey}
       >
-        <Swatch dots={current.dots} />
+        <Swatch theme={current.id} />
         <span>{current.name}</span>
         <Chevron />
       </button>
@@ -143,7 +145,7 @@ export function ThemeMenu() {
               aria-selected={option.id === current.id}
               onClick={() => choose(option.id)}
             >
-              <Swatch dots={option.dots} />
+              <Swatch theme={option.id} />
               <span>{option.name}</span>
               <CheckIcon />
             </div>

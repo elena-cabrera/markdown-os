@@ -11,7 +11,7 @@ export function ViewArea() {
   const ready = workspace.ready.value;
   const hasDoc = workspace.active.value !== null;
   return (
-    <div class="view-area">
+    <div class="view-area" data-booting={!ready || undefined}>
       {platform.checkForUpdate && <UpdateBanner />}
       {layout.focusMode.value && <Toc variant="focus" />}
       <EditorHost />
@@ -21,11 +21,6 @@ export function ViewArea() {
       {(workspace.loading.value || layout.exporting.value) && (
         <div class="content-loading">
           <div class="spinner" />
-        </div>
-      )}
-      {!ready && (
-        <div class="empty-state">
-          <p class="boot-message">Loading markdown document...</p>
         </div>
       )}
     </div>
