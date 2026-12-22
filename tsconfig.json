@@ -26,6 +26,7 @@
     "apps/site",
     "e2e",
     "bench",
+    "scripts/*.ts",
     "*.ts"
   ],
   "exclude": ["**/node_modules", "**/dist"]

@@ -2,22 +2,16 @@
  * `pnpm test:desktop`: builds the page and the desktop binary with its test hooks, under an
  * identifier of its own so it never meets an installed Markdown-OS, then runs the smoke tests.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const run = (command: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
-  execFileSync(command, args, {
-    cwd: root,
-    env,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
 
-run("pnpm", ["--filter", "@markdown-os/app", "build:desktop"]);
+// A shell command, because on Windows pnpm is a .cmd file.
+execSync("pnpm --filter @markdown-os/app build:desktop", { cwd: root, stdio: "inherit" });
 
 const config = { identifier: "com.markdownos.desktop.e2e", productName: "Markdown-OS E2E" };
-const messages = run(
+const messages = execFileSync(
   "cargo",
   [
     "build",
@@ -27,7 +21,13 @@ const messages = run(
     "e2e,tauri/custom-protocol",
     "--message-format=json",
   ],
-  { ...process.env, TAURI_CONFIG: JSON.stringify(config) },
+  {
+    cwd: root,
+    env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    maxBuffer: 64 * 1024 * 1024,
+  },
 );
 const binary = messages
   .split("\n")
