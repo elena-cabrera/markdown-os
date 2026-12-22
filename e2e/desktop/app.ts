@@ -7,6 +7,8 @@ import readline from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const TIMEOUT_MS = 10_000;
+/** The first web view on a fresh CI machine takes 7 to 11 s to start, later ones 1 to 5 s. */
+const LAUNCH_TIMEOUT_MS = 60_000;
 
 export class DesktopApp {
   private nextId = 0;
@@ -30,7 +32,10 @@ export class DesktopApp {
     child.stderr.on("data", (chunk: Buffer) => process.stderr.write(chunk));
     const app = new DesktopApp(child);
     try {
-      await app.waitFor("document.documentElement.classList.contains('booting') === false");
+      await app.waitFor(
+        "document.documentElement.classList.contains('booting') === false",
+        LAUNCH_TIMEOUT_MS,
+      );
     } catch (error) {
       app.kill();
       throw error;
