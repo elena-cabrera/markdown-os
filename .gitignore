@@ -12,8 +12,6 @@ __pycache__/
 .cursor/
 .claude/
 .codex/
-scripts/og/.frames/
-scripts/og/.artifacts/
 apps/desktop/src-tauri/gen/
 bench/results/*
 !bench/results/v1.json

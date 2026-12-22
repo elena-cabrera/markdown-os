@@ -9,6 +9,7 @@
     "preview": "node scripts/serve.ts",
     "test": "node --test \"test/*.test.ts\"",
     "capture": "node scripts/capture.ts",
+    "capture:video": "node scripts/capture-video.ts",
     "releases:snapshot": "node scripts/releases-snapshot.ts"
   },
   "devDependencies": {

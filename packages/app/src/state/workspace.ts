@@ -292,7 +292,7 @@ export class Workspace {
     try {
       const revision = await this.deps.platform.writeDoc(doc.path.value, text, doc.revision);
       doc.markSynced(text, revision, node);
-      this.status.saved(this.savedText);
+      this.showSynced(doc);
     } catch (error) {
       if (isPlatformError(error, "conflict")) {
         if (!doc.askingAboutDisk) await this.resolveConflict(doc);
@@ -301,6 +301,12 @@ export class Workspace {
         await this.recreate(doc);
       } else this.status.error("Save failed");
     }
+  }
+
+  /** After a write. An edit made while it ran is still to be saved. */
+  private showSynced(doc: OpenDoc): void {
+    if (doc.dirty.value) this.status.set("Unsaved changes");
+    else this.status.saved(this.savedText);
   }
 
   /** Disk changed under unsaved edits. Resolves false when the user cancelled. */
@@ -326,7 +332,7 @@ export class Workspace {
     this.status.saving();
     const revision = await this.deps.platform.writeDoc(doc.path.value, text, null);
     doc.markSynced(text, revision, node);
-    this.status.saved(this.savedText);
+    this.showSynced(doc);
   }
 
   private async recreate(doc: OpenDoc): Promise<void> {
@@ -343,7 +349,7 @@ export class Workspace {
       const created = await this.deps.platform.createDoc(doc.path.value, text);
       doc.deleted.value = false;
       doc.markSynced(text, created.revision, node);
-      this.status.saved(this.savedText);
+      this.showSynced(doc);
       await this.refreshFiles();
     } catch {
       this.status.error("Save failed");

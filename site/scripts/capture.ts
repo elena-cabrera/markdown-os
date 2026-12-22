@@ -2,24 +2,22 @@
  * Captures the product images of the site from the real editor: the `markdown-os` CLI serves
  * `scripts/sample`, Playwright opens it in light and dark, and sharp writes AVIF and WebP at
  * several widths into `images/`, with their sizes in `images/manifest.json`. The light editor
- * capture also becomes the social card, public/images/og-image.png.
+ * capture also becomes the social card, public/images/og-image.png (its video: capture-video.ts).
  *
  *   cargo build --release -p markdown-os     (after pnpm build:cli)
  *   pnpm --filter @markdown-os/site capture [path/to/markdown-os]
  */
-import { type ChildProcess, spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { logo } from "../src/icons.ts";
 import type { ImageManifest } from "../src/images.ts";
+import { serveSample } from "./sample-cli.ts";
+import { openSocialCard } from "./social-card.ts";
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url));
 const imagesDir = join(siteDir, "images");
-const binary = process.argv[2] ?? join(siteDir, "../target/release/markdown-os");
 
 type Scheme = "light" | "dark";
 
@@ -96,22 +94,6 @@ const shots: Shot[] = [
   },
 ];
 
-async function startCli(folder: string): Promise<{ process: ChildProcess; url: string }> {
-  const child = spawn(binary, ["open", folder, "--port", "8790"], {
-    env: { ...process.env, BROWSER: "true" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const url = await new Promise<string>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("exit", (code) => reject(new Error(`markdown-os exited with ${code}`)));
-    child.stdout?.on("data", (chunk: Buffer) => {
-      const found = /at (http\S+)/.exec(String(chunk));
-      if (found?.[1]) resolve(found[1]);
-    });
-  });
-  return { process: child, url };
-}
-
 async function capture(browser: Browser, url: string, shot: Shot, scheme: Scheme): Promise<Buffer> {
   const context = await browser.newContext({
     viewport: shot.viewport,
@@ -148,36 +130,11 @@ async function encode(png: Buffer, name: string, widths: number[]): Promise<Imag
   return { width, height, widths };
 }
 
-/** The 1200x630 card that links to the site show: the name over the light editor capture. */
-async function writeOgImage(browser: Browser, editor: Buffer): Promise<void> {
-  const font = await readFile(
-    join(siteDir, "../packages/app/src/assets/fonts/inter/inter-latin-600-normal.woff2"),
-  );
-  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-  await page.setContent(`<style>
-@font-face { font-family: Inter; font-weight: 600; src: url(data:font/woff2;base64,${font.toString("base64")}); }
-body { margin: 0; height: 630px; overflow: hidden; background: #f5f5f5; color: #1a1a1a; font: 600 26px Inter; }
-header { display: flex; align-items: center; justify-content: space-between; padding: 28px 60px; }
-.brand { display: flex; align-items: center; gap: 14px; letter-spacing: -0.01em; }
-svg { width: 36px; height: 36px; }
-header span:last-child { color: #5f5f5f; font-size: 22px; }
-img { display: block; width: 1080px; margin: 0 auto; border: 1px solid #e8e8e8; border-radius: 12px;
-  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.14); }
-</style>
-<header><span class="brand">${logo}Markdown-OS</span><span>macOS, Windows and the web</span></header>
-<img src="data:image/png;base64,${editor.toString("base64")}" alt="">`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: join(siteDir, "public/images/og-image.png") });
-  await page.close();
-}
-
-const work = await mkdtemp(join(tmpdir(), "markdown-os-capture-"));
-const folder = join(work, "tidepool");
-await cp(join(siteDir, "scripts/sample"), folder, { recursive: true });
 await rm(imagesDir, { recursive: true, force: true });
 await mkdir(imagesDir);
-const cli = await startCli(folder);
+const cli = await serveSample();
 const browser = await chromium.launch();
+const card = await openSocialCard(browser);
 const manifest: ImageManifest = {};
 try {
   for (const shot of shots) {
@@ -185,13 +142,13 @@ try {
       const name = `${shot.name}-${scheme}`;
       const png = await capture(browser, cli.url, shot, scheme);
       manifest[name] = await encode(png, name, shot.widths);
-      if (name === "editor-light") await writeOgImage(browser, png);
+      if (name === "editor-light")
+        await writeFile(join(siteDir, "public/images/og-image.png"), await card.render(png));
       console.log(`captured ${name}`);
     }
   }
   await writeFile(join(imagesDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 } finally {
   await browser.close();
-  cli.process.kill();
-  await rm(work, { recursive: true, force: true });
+  await cli.stop();
 }

@@ -51,7 +51,7 @@ function speedSection(speed: Speed): Html {
   return html`<section class="wrap section speed" aria-labelledby="speed-title">
 <div class="section-head">
 <h2 id="speed-title">Measured against ${speed.beforeVersion}</h2>
-<p>The same tests on the same machine. Shorter is better.</p>
+<p>The same files on the same machine. Shorter is better.</p>
 </div>
 <table>
 <thead class="sr-only"><tr><th scope="col">Test</th><th scope="col">Result</th></tr></thead>

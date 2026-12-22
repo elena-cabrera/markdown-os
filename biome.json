@@ -5,7 +5,6 @@
     "includes": [
       "**",
       "!video",
-      "!scripts/og",
       "!**/dist",
       "!**/target",
       "!**/gen",

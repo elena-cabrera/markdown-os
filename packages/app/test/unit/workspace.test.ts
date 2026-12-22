@@ -100,17 +100,19 @@ describe("autosave", () => {
   });
 
   it("keeps edits typed during a slow write and saves them next", async () => {
-    const { workspace, platform, type } = await startWorkspace({ "a.md": "A" });
+    const { workspace, platform, status, type } = await startWorkspace({ "a.md": "A" });
     await workspace.open("a.md");
     platform.holdWrites = true;
     type("A1");
     await afterAutosave();
     type("A12");
+    platform.release();
+    await tick();
+    expect(status.text).toBe("Unsaved changes");
     await afterAutosave();
     platform.release();
     await tick();
-    platform.release();
-    await tick();
+    expect(status.text).toBe("Saved");
     expect(platform.writes.map((write) => write.text)).toEqual(["A1", "A12"]);
     expect(platform.text("a.md")).toBe("A12");
     expect(workspace.active.value?.dirty.value).toBe(false);
