@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
-import type { DialogAnswer, Dialogs, OpenDialog } from "./dialog-store.ts";
+import type { DialogAnswer, OpenDialog } from "./dialog-store.ts";
 import { type DialogFocus, dialogKeyAction } from "./keys.ts";
 
 const VARIANT_CLASS = { primary: "btn-primary", danger: "btn-danger", neutral: "btn-neutral" };
@@ -17,13 +17,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>("input, textarea, button:not(:disabled)")];
 }
 
-export function DialogHost({ dialogs }: { dialogs: Dialogs }) {
-  const open = dialogs.current.value;
-  if (!open) return null;
-  return <DialogView key={open.id} dialog={open} onAnswer={(answer) => dialogs.answer(answer)} />;
-}
-
-function DialogView({
+export function DialogView({
   dialog,
   onAnswer,
 }: {

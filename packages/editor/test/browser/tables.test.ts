@@ -32,6 +32,7 @@ function button(label: string): HTMLElement {
 describe("tables", () => {
   it("Tab selects the next cell's text and adds a row after the last one", async () => {
     h = setup(table);
+    await h.editor.preload();
     await clickAfter(h, "a");
     await type("1{Tab}2");
     expect(rows()).toEqual([
@@ -49,6 +50,7 @@ describe("tables", () => {
 
   it("Shift+Tab moves back a cell, selecting its text", async () => {
     h = setup(table);
+    await h.editor.preload();
     await clickAfter(h, "d");
     await type("{Shift>}{Tab}{/Shift}x");
     expect(rows()[1]).toEqual(["x", "d"]);
@@ -56,6 +58,7 @@ describe("tables", () => {
 
   it("Enter moves down a row, and adds one from the last row", async () => {
     h = setup(table);
+    await h.editor.preload();
     await clickAfter(h, "b");
     await type("{Enter}x{Enter}y");
     expect(rows()).toEqual([
@@ -67,6 +70,7 @@ describe("tables", () => {
 
   it("the toolbar shows the size and adds and removes rows and columns", async () => {
     h = setup(table);
+    await h.editor.preload();
     await clickAfter(h, "a");
     await expect
       .poll(() => h.mount.querySelector(".md-table-toolbar")?.textContent)
@@ -86,6 +90,7 @@ describe("tables", () => {
 
   it("aligns the caret's column and toggles the alignment off", async () => {
     h = setup(table);
+    await h.editor.preload();
     await clickAfter(h, "b");
     await userEvent.click(button("Align column center"));
     const aligns = () => {
@@ -108,6 +113,7 @@ describe("tables", () => {
 
   it("hovering a cell shows edge handles that delete its row", async () => {
     h = setup(`${table}\n| e | f |`);
+    await h.editor.preload();
     const cell = [...h.mount.querySelectorAll("td")].find((td) => td.textContent === "c");
     if (!cell) throw new Error("no cell");
     await userEvent.hover(cell);
@@ -125,6 +131,7 @@ describe("tables", () => {
 
   it("Delete table removes it and undo restores it", async () => {
     h = setup(`intro\n\n${table}`);
+    await h.editor.preload();
     await clickAfter(h, "a");
     await userEvent.click(button("Delete table"));
     expect(rows()).toEqual([]);
@@ -134,6 +141,7 @@ describe("tables", () => {
 
   it("the table command inserts a table with the first header selected", async () => {
     h = setup("");
+    await h.editor.preload();
     h.editor.focus();
     h.editor.run("table");
     await type("Name");

@@ -1,19 +1,18 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { createFirstNote } from "./actions.ts";
 import { useApp } from "./app-context.ts";
-import { FindBar } from "./FindBar.tsx";
+import { FindBar, UpdateBanner } from "./lazy-parts.ts";
 import { Toc } from "./Toc.tsx";
 import { Toolbar } from "./Toolbar.tsx";
-import { UpdateBanner } from "./UpdateBanner.tsx";
 
 /** The document area: editor, toolbar, find bar, and the states shown instead of a document. */
 export function ViewArea() {
-  const { workspace, layout } = useApp();
+  const { workspace, layout, platform } = useApp();
   const ready = workspace.ready.value;
   const hasDoc = workspace.active.value !== null;
   return (
     <div class="view-area">
-      <UpdateBanner />
+      {platform.checkForUpdate && <UpdateBanner />}
       {layout.focusMode.value && <Toc variant="focus" />}
       <EditorHost />
       {layout.findOpen.value && hasDoc && <FindBar />}

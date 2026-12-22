@@ -1,0 +1,16 @@
+{
+  "identifier": "com.markdownos.desktop.dev",
+  "productName": "Markdown-OS Dev",
+  "mainBinaryName": "Markdown-OS Dev",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown"],
+        "name": "Markdown document",
+        "role": "Editor",
+        "rank": "Alternate",
+        "contentTypes": ["net.daringfireball.markdown"]
+      }
+    ]
+  }
+}

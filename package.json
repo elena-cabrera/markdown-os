@@ -16,12 +16,15 @@
     "build:web": "pnpm --filter @markdown-os/app build:web && pnpm --filter @markdown-os/site build",
     "build:cli": "pnpm --filter @markdown-os/app build:cli",
     "build:desktop": "pnpm --filter @markdown-os/desktop build",
-    "check": "biome check . && tsc --noEmit",
+    "check": "biome check . && tsc --noEmit && node scripts/check-repo.ts",
+    "check:site": "node scripts/check-site.ts",
     "format": "biome check --write .",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:browser": "vitest run --project browser",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:desktop": "node e2e/desktop/run.ts",
+    "set-version": "node scripts/version.ts set"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

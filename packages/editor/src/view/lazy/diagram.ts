@@ -1,5 +1,6 @@
 import type { Mermaid } from "mermaid";
 import type { ThemeId } from "../../types.ts";
+import { LruCache } from "../lru.ts";
 
 export type DiagramResult = { svg: string; width: number; height: number } | { error: string };
 
@@ -13,7 +14,8 @@ const mermaidTheme: Record<ThemeId, "default" | "dark" | "neutral"> = {
 };
 
 let library: Promise<Mermaid> | null = null;
-const cache = new Map<string, Promise<DiagramResult>>();
+/** Rendered SVGs are large: keep the last few dozen. */
+const cache = new LruCache<string, Promise<DiagramResult>>(40);
 let nextId = 0;
 
 /**

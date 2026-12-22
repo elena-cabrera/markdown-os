@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Merge raw bench outputs into one file of medians, the shape kept in results/v1.json and v2.json.
 // Usage: node medians.mjs --out results/v2.json raw-web-10k-100k.json raw-web-1m.json [desktop.json ...]
-// Web results merge by section and fixture; desktop-bench results are keyed by their label.
+// Web results merge by section and fixture (WebKit runs under "webkit"); desktop-bench results
+// are keyed by their label.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
@@ -41,14 +42,18 @@ for (const file of inputs) {
     merged.desktop[meta.label] = medians(raw.summary);
     continue;
   }
-  merged.meta.browser ??= meta.browser;
+  // WebKit runs (no CPU throttling, no heap) are kept apart from the Chromium ones in "web".
+  const webkit = meta.browser?.startsWith("webkit");
+  if (webkit) merged.webkit ??= { browser: meta.browser };
+  else merged.meta.browser ??= meta.browser;
+  const web = webkit ? merged.webkit : merged.web;
   for (const section of ["open", "typing", "scroll"]) {
-    if (raw[section]) merged.web[section] = { ...merged.web[section], ...medians(raw[section]) };
+    if (raw[section]) web[section] = { ...web[section], ...medians(raw[section]) };
   }
   if (raw.load) {
-    merged.web.load = medians(raw.load.summary);
-    merged.web.bytesAtLoad = raw.load.bytesByKind;
-    merged.web.jsUsedAtLoadPct = raw.load.jsCoverageAtShellLoad?.usedPct;
+    web.load = medians(raw.load.summary);
+    web.bytesAtLoad = raw.load.bytesByKind;
+    web.jsUsedAtLoadPct = raw.load.jsCoverageAtShellLoad?.usedPct;
   }
 }
 writeFileSync(out, `${JSON.stringify(merged, null, 2)}\n`);

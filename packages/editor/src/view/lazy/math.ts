@@ -1,9 +1,10 @@
 import type katex from "katex";
+import { LruCache } from "../lru.ts";
 
 export type MathResult = { html: string } | { error: string };
 
 let library: Promise<typeof katex> | null = null;
-const cache = new Map<string, MathResult>();
+const cache = new LruCache<string, MathResult>(500);
 
 function loadKatex(): Promise<typeof katex> {
   library ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(

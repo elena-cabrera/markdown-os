@@ -2,8 +2,9 @@ import { Fragment, type Mark, type Node, Slice } from "prosemirror-model";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { EditorContext } from "../context.ts";
-import { parseMarkdown, toMarkdown } from "../markdown/index.ts";
+import { parseMarkdown } from "../markdown/index.ts";
 import { schema } from "../schema.ts";
+import { loadSerializer, serializerIfLoaded } from "../serializer.ts";
 import { isAllowedHref } from "../view/urls.ts";
 import { isRichHtml, looksLikeMarkdown } from "./detect.ts";
 
@@ -81,7 +82,10 @@ export function clipboardPlugin(context: EditorContext) {
     props: {
       clipboardTextSerializer(slice) {
         const doc = sliceAsDoc(slice);
-        return doc ? toMarkdown(doc) : slice.content.textBetween(0, slice.content.size, "\n\n");
+        const serializer = serializerIfLoaded();
+        if (doc && serializer) return serializer.toMarkdown(doc);
+        void loadSerializer();
+        return slice.content.textBetween(0, slice.content.size, "\n\n");
       },
       transformPasted(slice) {
         return new Slice(cleanFragment(slice.content), slice.openStart, slice.openEnd);

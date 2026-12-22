@@ -54,7 +54,7 @@ fn open(path: &Path, server: ServerArgs) -> ExitCode {
     let location = info.location.unwrap_or_default();
     if !is_loopback(&server.host) {
         println!(
-            "WARNING: Binding to non-loopback address exposes your files to the network without authentication."
+            "WARNING: Binding to a non-loopback address. Anyone on the network who gets the link can read and change these files."
         );
     }
     serve(Target::Workspace(workspace), server, |url| {

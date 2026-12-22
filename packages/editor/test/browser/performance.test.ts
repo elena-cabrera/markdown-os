@@ -95,7 +95,7 @@ describe("performance", () => {
       `keystroke 1 MB: script median ${median(times).toFixed(2)} ms (max ${Math.max(...times).toFixed(2)}), keydown to applied median ${median(totals).toFixed(2)} ms`,
     );
     expect(times).toHaveLength(30);
-    expect(h.editor.markdown(h.session)).toContain("x".repeat(30));
+    expect(await h.editor.markdown(h.session)).toContain("x".repeat(30));
     expect(median(times)).toBeLessThan(8);
   });
 });

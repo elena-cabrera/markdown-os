@@ -192,3 +192,23 @@ mod browser {
         );
     }
 }
+
+#[test]
+fn a_non_loopback_host_warns_who_can_reach_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    // 192.0.2.1 (TEST-NET-1) is never a local address: binding fails right after the warning.
+    let output = run(
+        &["open", ".", "--host", "192.0.2.1", "--port", "8999"],
+        dir.path(),
+        "",
+    );
+    assert!(!output.status.success());
+    assert!(
+        stdout(&output).contains(
+            "WARNING: Binding to a non-loopback address. Anyone on the network who gets the link can read and change these files."
+        ),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!stdout(&output).contains("without authentication"));
+}

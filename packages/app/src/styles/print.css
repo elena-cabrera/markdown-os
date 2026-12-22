@@ -29,6 +29,9 @@
     color: #1a1a1a;
     font-size: 11pt;
     line-height: 1.6;
+    /* WebKit clips the page at whole CSS pixels but lays it out at the fractional A4 width,
+       which cut the right border off full-width blocks. */
+    padding-inline-end: 1px;
   }
 
   #print-root pre,
@@ -46,9 +49,28 @@
     break-inside: avoid;
   }
 
+  /* Backgrounds carry meaning (a checked task, code and table headers), and WebKit leaves them
+     out of prints unless told otherwise. */
+  #print-root,
+  #print-root * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   #print-root table {
     width: 100%;
     border-collapse: collapse;
+  }
+
+  /* Paper cannot scroll: a wide table shrinks its cells to the page instead of being cut off. */
+  #print-root .md-table {
+    overflow: visible;
+  }
+
+  #print-root :is(th, td) {
+    min-width: 0;
+    padding: 4px 6px;
+    overflow-wrap: anywhere;
   }
 
   #print-root img {

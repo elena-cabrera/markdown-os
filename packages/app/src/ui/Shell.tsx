@@ -1,8 +1,7 @@
 import { useSignalEffect } from "@preact/signals";
-import { DialogHost } from "../dialogs/Dialog.tsx";
 import { useApp } from "./app-context.ts";
 import { DropFileIcon } from "./icons.tsx";
-import { Picker } from "./Picker.tsx";
+import { DialogView, Picker } from "./lazy-parts.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { TabsBar } from "./TabsBar.tsx";
 import { TopBar } from "./TopBar.tsx";
@@ -10,7 +9,10 @@ import { ViewArea } from "./ViewArea.tsx";
 
 /** The whole window. Layout states are classes on <html>, which index.html also sets at boot. */
 export function Shell() {
-  const { workspace, layout, dialogs } = useApp();
+  const { workspace, layout, dialogs, platform } = useApp();
+  const dialog = dialogs.current.value;
+  const picking =
+    workspace.ready.value && workspace.info.value.kind === "empty" && Boolean(platform.pickPath);
 
   useSignalEffect(() => {
     const root = document.documentElement.classList;
@@ -47,8 +49,10 @@ export function Shell() {
           </div>
         </div>
       )}
-      <Picker />
-      <DialogHost dialogs={dialogs} />
+      {picking && <Picker />}
+      {dialog && (
+        <DialogView key={dialog.id} dialog={dialog} onAnswer={(answer) => dialogs.answer(answer)} />
+      )}
     </>
   );
 }

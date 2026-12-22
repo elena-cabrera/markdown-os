@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli"]
+members = ["crates/core", "crates/cli", "apps/desktop/src-tauri"]
+# Plain `cargo build/test/clippy` skips the desktop app, which needs the system webview's
+# development files on Linux. `--workspace` or `-p markdown-os-desktop` includes it.
+default-members = ["crates/core", "crates/cli"]
 
 [workspace.package]
 version = "2.0.0"

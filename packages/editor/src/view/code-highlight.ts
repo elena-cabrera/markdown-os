@@ -1,7 +1,8 @@
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
-import { highlightCode, type Token } from "./lazy/highlight.ts";
-import { languageName } from "./lazy/languages.ts";
+import { languageName } from "./languages.ts";
+import type { Token } from "./lazy/highlight.ts";
+import { LruCache } from "./lru.ts";
 
 interface Highlighted {
   pos: number;
@@ -10,8 +11,7 @@ interface Highlighted {
 }
 
 const key = new PluginKey<DecorationSet>("code-highlight");
-const cache = new Map<string, Token[]>();
-const cacheLimit = 300;
+const cache = new LruCache<string, Token[]>(300);
 
 /**
  * Syntax colours as inline decorations. Code blocks ask for them (`requestHighlight`) when
@@ -58,18 +58,19 @@ export function requestHighlight(view: EditorView, getPos: () => number | undefi
     apply(view, pos, node.nodeSize, cached);
     return;
   }
-  highlightCode(text, name).then(
-    (tokens) => {
-      if (cache.size >= cacheLimit) cache.delete(cache.keys().next().value as string);
-      cache.set(cacheKey, tokens);
-      const now = getPos();
-      const current = now === undefined ? null : view.state.doc.nodeAt(now);
-      if (now !== undefined && current?.textContent === text && !view.isDestroyed) {
-        apply(view, now, current.nodeSize, tokens);
-      }
-    },
-    () => {},
-  );
+  import("./lazy/highlight.ts")
+    .then(({ highlightCode }) => highlightCode(text, name))
+    .then(
+      (tokens) => {
+        cache.set(cacheKey, tokens);
+        const now = getPos();
+        const current = now === undefined ? null : view.state.doc.nodeAt(now);
+        if (now !== undefined && current?.textContent === text && !view.isDestroyed) {
+          apply(view, now, current.nodeSize, tokens);
+        }
+      },
+      () => {},
+    );
 }
 
 function apply(view: EditorView, pos: number, size: number, tokens: Token[]) {

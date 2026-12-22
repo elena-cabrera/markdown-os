@@ -610,7 +610,10 @@
 .md-doc li.md-task > input[type="checkbox"] {
   position: absolute;
   left: 0;
-  top: 0.35em;
+  /* Inputs have their own font size (11px in WebKit): take the text's, then centre on its
+   * first line. */
+  font: inherit;
+  top: calc((1lh - 1em) / 2);
   width: 1em;
   height: 1em;
   margin: 0;
@@ -674,6 +677,11 @@
   background: var(--editor-bg);
 }
 
+/* Room for the toolbar that table-controls.ts places 8px under the active table. */
+.md-table.is-active {
+  margin-bottom: 60px;
+}
+
 .md-table.is-active table {
   border-color: var(--table-border-active);
   box-shadow: 0 0 0 1px var(--table-border-active);
@@ -732,7 +740,7 @@
   background: var(--table-row-hover-bg);
 }
 
-.md-table .selectedCell {
+.md-table tr > .selectedCell {
   background: color-mix(in srgb, var(--accent) 12%, var(--editor-bg));
 }
 
@@ -746,7 +754,7 @@
   border-right: 2px solid var(--table-insert-preview);
 }
 
-.md-table .md-cell-delete-preview,
+.md-table tr > .md-cell-delete-preview,
 .md-table.is-delete-preview th,
 .md-table.is-delete-preview td {
   background: color-mix(in srgb, #ef4444 38%, var(--table-row-hover-bg));
@@ -794,6 +802,9 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+.md-stepper .md-icon-button:enabled {
   opacity: 1;
 }
 

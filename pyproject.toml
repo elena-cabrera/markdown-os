@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "markdown-os"
 dynamic = ["version"]
-description = "Developer-focused markdown editor served from a local CLI."
+description = "Fast, local-first WYSIWYG markdown editor for the files on your disk, served from a local command."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -34,3 +34,6 @@ bindings = "bin"
 manifest-path = "crates/cli/Cargo.toml"
 # Only `markdown_os.__version__`, for scripts that read it from v1.
 python-source = "crates/cli/python"
+# The editor that crates/cli/build.rs embeds; without it an install from the sdist has no app.
+# Run `pnpm build:cli` before `maturin sdist`.
+include = [{ path = "packages/app/dist/cli/**/*", format = "sdist" }]

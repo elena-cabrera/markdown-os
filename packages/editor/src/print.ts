@@ -4,9 +4,9 @@ import { schema } from "./schema.ts";
 import type { EditorHost } from "./types.ts";
 import { h } from "./ui/dom.ts";
 import { languageOf } from "./view/code-block-view.ts";
+import { languageName } from "./view/languages.ts";
 import { renderDiagram } from "./view/lazy/diagram.ts";
 import { highlightHtml } from "./view/lazy/highlight.ts";
-import { languageName } from "./view/lazy/languages.ts";
 import { renderMath } from "./view/lazy/math.ts";
 import { sanitizeHtml } from "./view/lazy/sanitize.ts";
 

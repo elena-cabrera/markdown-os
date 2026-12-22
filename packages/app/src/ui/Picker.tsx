@@ -2,9 +2,7 @@ import { useApp } from "./app-context.ts";
 
 /** Desktop with nothing open: the one way forward is to open a file or folder. */
 export function Picker() {
-  const { workspace, platform } = useApp();
-  if (!workspace.ready.value || workspace.info.value.kind !== "empty" || !platform.pickPath)
-    return null;
+  const { workspace } = useApp();
   return (
     <>
       <div class="modal-overlay" />

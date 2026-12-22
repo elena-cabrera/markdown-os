@@ -48,10 +48,16 @@ export function installDropImport(app: App, signal: AbortSignal): void {
     (event) => {
       reset();
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (!files.some((file) => isMarkdownPath(file.name))) return;
+      const markdown = files.find((file) => isMarkdownPath(file.name));
+      if (!markdown) return;
       event.preventDefault();
       event.stopPropagation();
-      void app.workspace.importFiles(files);
+      // Without a folder to import into, the desktop opens the dropped file instead.
+      if (!app.workspace.hasTabs.value && app.platform.openDropped) {
+        app.platform.openDropped(markdown);
+      } else {
+        void app.workspace.importFiles(files);
+      }
     },
     { capture: true, signal },
   );

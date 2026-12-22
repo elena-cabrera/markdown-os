@@ -54,6 +54,13 @@ export function dialogPrompts(dialogs: Dialogs): WorkspacePrompts {
         cancelLabel: "Skip",
         danger: true,
       }),
+    replaceOpen: (path, imported) =>
+      dialogs.confirm({
+        title: "Replace File",
+        message: `Replace the text of "${basename(path)}" with "${basename(imported)}"?`,
+        confirmLabel: "Replace",
+        danger: true,
+      }),
     error: (title, message) => {
       void dialogs.alert(title, message);
     },

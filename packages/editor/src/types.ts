@@ -104,8 +104,11 @@ export interface MarkdownEditor {
   /** Show a session, keeping the scroll position and undo history of the previous one. */
   show(session: DocSession | null): void;
   readonly session: DocSession | null;
-  /** Markdown for a session. Incremental: cost is proportional to what changed. */
-  markdown(session: DocSession): string;
+  /**
+   * Markdown for a session as it is at the time of the call. Incremental: cost is proportional
+   * to what changed. Async only because the writer loads on first use.
+   */
+  markdown(session: DocSession): Promise<string>;
   /**
    * Replace the content with `text` from disk, touching only the blocks that differ. Does not
    * emit `change`: the session now matches the disk.
@@ -124,6 +127,8 @@ export interface MarkdownEditor {
   on<K extends keyof EditorEvents>(event: K, listener: EditorEvents[K]): () => void;
   /** Fully rendered, light-themed static copy of the document for printing. */
   renderForPrint(session: DocSession): Promise<HTMLElement>;
+  /** Load what features load on first use (tables, printing, the markdown writer), so that first use is instant. */
+  preload(): Promise<void>;
   destroy(): void;
 }
 

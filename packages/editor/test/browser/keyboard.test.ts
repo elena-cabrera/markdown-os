@@ -52,7 +52,7 @@ describe("lists", () => {
     await press("{Tab}");
     await clickAfter(h, "two");
     await press("{Tab}");
-    expect(h.editor.markdown(h.session)).toBe("* a\n  * b\n\n1) one\n   1) two\n");
+    expect(await h.editor.markdown(h.session)).toBe("* a\n  * b\n\n1) one\n   1) two\n");
   });
 
   it("Tab in a list never moves focus out of the editor", async () => {

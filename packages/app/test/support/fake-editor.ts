@@ -102,7 +102,7 @@ export class FakeEditor implements MarkdownEditor {
     if (fake === this.session) this.emit("headings", this.headings());
   }
 
-  markdown(session: DocSession): string {
+  async markdown(session: DocSession): Promise<string> {
     return (session as FakeSession).text;
   }
 
@@ -167,6 +167,8 @@ export class FakeEditor implements MarkdownEditor {
     article.textContent = (session as FakeSession).text;
     return article;
   }
+
+  async preload(): Promise<void> {}
 
   destroy(): void {
     this.textarea?.remove();

@@ -19,10 +19,11 @@ try {
   throw error;
 }
 
-// After the first frame with the document is painted, the shell may show its window.
-requestAnimationFrame(() => {
-  setTimeout(() => {
-    document.documentElement.classList.remove("booting");
-    platform.ready?.();
-  });
-});
+// After the first frame with the document is painted, the shell may show its window. A page
+// nobody can see (a window behind a full-screen app) paints no frames, so it is ready at once.
+const booted = () => {
+  document.documentElement.classList.remove("booting");
+  platform.ready?.();
+};
+if (document.visibilityState === "hidden") setTimeout(booted);
+else requestAnimationFrame(() => setTimeout(booted));

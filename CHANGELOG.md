@@ -1,0 +1,46 @@
+# Changelog
+
+Each release has a section headed `## <version> (<date>)`. The release workflow publishes the
+text of that section as the GitHub release notes, and refuses a tag whose section is missing or
+still says "unreleased".
+
+## 2.0.0 (unreleased)
+
+Markdown-OS 2 is a rewrite for speed. The editor, the desktop app and the command line tool are
+new; your files, the features and the shortcuts stay the same.
+
+### Faster
+
+- The desktop app is a native Tauri app using the system webview, instead of Electron with a
+  bundled Python server. It shows a usable window in about 0.4 s instead of 5.6 s, uses about a
+  quarter of the memory at idle, and the installer is 7 MB instead of 122 MB.
+- Opening a 1 MB document takes a fraction of a second instead of about 45 seconds, and typing in
+  it no longer converts the whole document on every key press.
+- The web app loads about a tenth of the JavaScript it used to before you can type.
+
+### Your files are left alone
+
+- Saving writes back exactly the bytes you did not edit: line endings, a byte order mark, list
+  markers, escapes, blank lines and front matter are kept. Version 1 reformatted around 30 % of
+  the lines of a file that was only opened and saved.
+- Viewing a file or switching tabs never writes it.
+- When another program changes an open file, a document without unsaved edits is updated in place
+  and keeps its caret and undo history; with unsaved edits, you are asked once.
+
+### If you are coming from version 1
+
+- **Code blocks are edited in place.** There is no separate dialog for code anymore: click into
+  the block and type.
+- **No Python inside.** The desktop app no longer contains a Python server, and
+  `pip install markdown-os` (or `uv tool install markdown-os`) now installs a native program. The
+  `markdown-os open`, `web` and `example` commands and their options are unchanged.
+  `markdown_os.__version__` still works; nothing else is importable from Python.
+- **Windows: uninstall the old app by hand.** Version 2 is a different installer and does not
+  replace the Electron-based 1.x app. Remove "Markdown-OS" 1.x in Settings > Apps > Installed
+  apps, then run `markdown-os-windows-x64-setup.exe`.
+- **No automatic updater.** The app tells you when a new version is out; download and install it
+  yourself from the downloads page.
+- **macOS 11 Big Sur or later** is required, on Apple silicon or Intel (one universal app).
+  Windows 10 or 11, 64-bit, with the WebView2 runtime, which the installer adds if it is missing.
+- Builds are still not signed by Apple or Microsoft, so the first launch needs a few extra steps.
+  The downloads page shows them.

@@ -136,8 +136,8 @@ describe("sessions", () => {
     await expect.poll(() => topLine()?.text).toBe(before?.text);
     expect(Math.abs((topLine()?.top ?? 0) - (before?.top ?? 0))).toBeLessThan(5);
     h.editor.run("undo");
-    expect(h.editor.markdown(a)).toBe(longDoc());
-    expect(h.editor.markdown(b)).toBe("other docB");
+    expect(await h.editor.markdown(a)).toBe(longDoc());
+    expect(await h.editor.markdown(b)).toBe("other docB");
   });
 });
 
@@ -150,7 +150,7 @@ describe("external changes", () => {
     await type("X");
     const disk = "helloX\n\nmiddle\n\nend changed\n";
     h.editor.applyExternal(h.session, disk);
-    expect(h.editor.markdown(h.session)).toBe(disk);
+    expect(await h.editor.markdown(h.session)).toBe(disk);
     await type("Y");
     expect(h.doc().firstChild?.textContent).toBe("helloXY");
     h.editor.run("undo");
@@ -158,11 +158,11 @@ describe("external changes", () => {
     expect(h.doc().lastChild?.textContent).toBe("end changed");
   });
 
-  it("update a session that is not shown", () => {
+  it("update a session that is not shown", async () => {
     h = setup(text);
     const hidden = h.editor.createSession("a\n\nb\n");
     h.editor.applyExternal(hidden, "a\n\nc\n");
-    expect(h.editor.markdown(hidden)).toBe("a\n\nc\n");
+    expect(await h.editor.markdown(hidden)).toBe("a\n\nc\n");
     h.editor.show(hidden);
     expect(h.shape()).toBe('doc(paragraph("a"), paragraph("c"))');
   });
@@ -174,7 +174,7 @@ describe("external changes", () => {
     h.editor.applyExternal(h.session, "new\n");
     expect(changes).toBe(0);
     h.editor.run("undo");
-    expect(h.editor.markdown(h.session)).toBe("new\n");
+    expect(await h.editor.markdown(h.session)).toBe("new\n");
   });
 });
 
@@ -205,7 +205,7 @@ describe("properties panel", () => {
     await userEvent.click(button("Edit property"));
     await expect.poll(() => h.editor.markdown(h.session)).toBe(fm.replace("Hi", "Bye"));
     h.editor.run("undo");
-    expect(h.editor.markdown(h.session)).toBe(fm);
+    expect(await h.editor.markdown(h.session)).toBe(fm);
   });
 
   it("adds frontmatter to a document without it and removes it with the last property", async () => {
@@ -231,7 +231,7 @@ describe("links", () => {
     h.answers.push({ href: "https://z.w", text: "site" });
     await userEvent.click(link());
     await expect.poll(() => link().getAttribute("href")).toBe("https://z.w");
-    expect(h.editor.markdown(h.session)).toBe("see [site](https://z.w) now");
+    expect(await h.editor.markdown(h.session)).toBe("see [site](https://z.w) now");
   });
 
   it("shows the pointer cursor only while Mod is held", async () => {
@@ -272,8 +272,9 @@ describe("undo", () => {
     h.answers.push({ key: "title", value: "Changed" });
     await userEvent.click(h.mount.querySelector('[aria-label="Edit property"]') as HTMLElement);
     await expect.poll(() => h.doc().attrs.frontmatter).toContain("Changed");
-    expect(h.editor.markdown(h.session)).not.toBe(original);
-    for (let i = 0; i < 100 && h.editor.markdown(h.session) !== original; i++) h.editor.run("undo");
-    expect(h.editor.markdown(h.session)).toBe(original);
+    expect(await h.editor.markdown(h.session)).not.toBe(original);
+    for (let i = 0; i < 100 && (await h.editor.markdown(h.session)) !== original; i++)
+      h.editor.run("undo");
+    expect(await h.editor.markdown(h.session)).toBe(original);
   });
 });

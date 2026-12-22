@@ -1,14 +1,10 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { useApp } from "./app-context.ts";
-import { toggleFocusMode } from "./focus-mode.ts";
-import { Chevron, FocusIcon, PdfIcon } from "./icons.tsx";
-import { exportPdf } from "./pdf-export.ts";
-import { ThemeMenu } from "./ThemeMenu.tsx";
+import { Chevron } from "./icons.tsx";
+import { OptionsMenuItems } from "./lazy-parts.ts";
 
 /** "Options": Export to PDF, Theme, Focus mode. */
 export function OptionsMenu() {
-  const app = useApp();
   const open = useSignal(false);
   const anchor = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -75,32 +71,7 @@ export function OptionsMenu() {
       </button>
       {open.value && (
         <div class="menu" role="menu" aria-label="Options" onKeyDown={onMenuKey}>
-          <button
-            type="button"
-            role="menuitem"
-            class="menu-item"
-            disabled={!app.workspace.active.value}
-            onClick={() => {
-              close(false);
-              void exportPdf(app);
-            }}
-          >
-            <PdfIcon />
-            <span>Export to PDF</span>
-          </button>
-          <ThemeMenu />
-          <button
-            type="button"
-            role="menuitem"
-            class="menu-item"
-            onClick={() => {
-              close(false);
-              toggleFocusMode(app.layout);
-            }}
-          >
-            <FocusIcon />
-            <span>Focus mode</span>
-          </button>
+          <OptionsMenuItems close={() => close(false)} />
         </div>
       )}
     </div>

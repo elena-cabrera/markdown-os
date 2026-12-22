@@ -42,6 +42,8 @@ export interface WorkspacePrompts {
   leaveUnsaved(): Promise<boolean>;
   /** An imported file has the name of an existing one. Replace it? */
   replaceExisting(path: string): Promise<boolean>;
+  /** With one file open, an imported file can only replace its text. Do that? */
+  replaceOpen(path: string, imported: string): Promise<boolean>;
   error(title: string, message: string): void;
 }
 
@@ -99,6 +101,8 @@ export class Workspace {
   private applyingExternal = false;
   private activation = 0;
   private imageCounter = 0;
+  /** Workspace switches run one after another: several files opened at once arrive together. */
+  private switching: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: WorkspaceDeps) {
     this.status = deps.status;
@@ -282,8 +286,8 @@ export class Workspace {
       await this.recreate(doc);
       return;
     }
-    const text = this.deps.editor.markdown(doc.session);
     const node = doc.snapshot();
+    const text = await this.deps.editor.markdown(doc.session);
     this.status.saving();
     try {
       const revision = await this.deps.platform.writeDoc(doc.path.value, text, doc.revision);
@@ -317,8 +321,8 @@ export class Workspace {
   }
 
   private async overwrite(doc: OpenDoc): Promise<void> {
-    const text = this.deps.editor.markdown(doc.session);
     const node = doc.snapshot();
+    const text = await this.deps.editor.markdown(doc.session);
     this.status.saving();
     const revision = await this.deps.platform.writeDoc(doc.path.value, text, null);
     doc.markSynced(text, revision, node);
@@ -332,8 +336,8 @@ export class Workspace {
       this.status.set("Unsaved changes");
       return;
     }
-    const text = this.deps.editor.markdown(doc.session);
     const node = doc.snapshot();
+    const text = await this.deps.editor.markdown(doc.session);
     this.status.saving();
     try {
       const created = await this.deps.platform.createDoc(doc.path.value, text);
@@ -379,14 +383,17 @@ export class Workspace {
   }
 
   /** Close this workspace and load the one `next` returns (null: stay). */
-  async switchTo(next: () => Promise<Boot | null>): Promise<void> {
-    if (!(await this.leave())) return;
-    try {
-      const boot = await next();
-      if (boot) await this.load(boot);
-    } catch (error) {
-      this.deps.prompts.error("Could not open", messageOf(error));
-    }
+  switchTo(next: () => Promise<Boot | null>): Promise<void> {
+    this.switching = this.switching.then(async () => {
+      if (!(await this.leave())) return;
+      try {
+        const boot = await next();
+        if (boot) await this.load(boot);
+      } catch (error) {
+        this.deps.prompts.error("Could not open", messageOf(error));
+      }
+    });
+    return this.switching;
   }
 
   async handleEvent(event: PlatformEvent): Promise<void> {
@@ -405,7 +412,7 @@ export class Workspace {
         this.status.offline.value = !event.online;
         break;
       case "close-requested":
-        if (await this.leave()) this.deps.platform.finishClose?.();
+        this.deps.platform.finishClose?.(await this.leave());
         break;
       case "open-path": {
         const { openPath } = this.deps.platform;
@@ -467,7 +474,7 @@ export class Workspace {
       if (doc === this.active.value) this.status.saved("Reloaded from disk");
       return;
     }
-    if (disk.text === this.deps.editor.markdown(doc.session)) {
+    if (disk.text === (await this.deps.editor.markdown(doc.session))) {
       doc.markSynced(disk.text, disk.revision);
       return;
     }
@@ -545,6 +552,8 @@ export class Workspace {
   /** Copy dropped or picked markdown files into the workspace root and open the first. */
   async importFiles(files: readonly File[]): Promise<void> {
     const markdown = files.filter((file) => isMarkdownPath(file.name));
+    const [dropped] = markdown;
+    if (dropped && this.info.value.kind === "file") return this.replaceOpenWith(dropped);
     if (markdown.length === 0 || !this.hasTabs.value) return;
     this.status.saving("Importing markdown...");
     const imported: string[] = [];
@@ -563,6 +572,21 @@ export class Workspace {
     await this.refreshFiles();
     const [first] = imported;
     if (first) await this.open(first);
+  }
+
+  private async replaceOpenWith(file: File): Promise<void> {
+    const doc = this.active.value;
+    if (!doc || !(await this.deps.prompts.replaceOpen(doc.path.value, file.name))) return;
+    try {
+      const text = await file.text();
+      const revision = await this.deps.platform.writeDoc(doc.path.value, text, null);
+      this.applyDisk(doc, { path: doc.path.value, text, revision });
+    } catch (error) {
+      this.status.error("Markdown import failed");
+      this.deps.prompts.error("Could not import", messageOf(error));
+      return;
+    }
+    this.status.saved("Markdown imported");
   }
 
   private async importOne(path: string, text: string): Promise<boolean> {

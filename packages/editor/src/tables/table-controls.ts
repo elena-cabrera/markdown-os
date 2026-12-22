@@ -191,7 +191,7 @@ class TableControls {
       h("span", { class: "md-toolbar-divider" }),
       previewOn(
         iconButton({
-          icon: "bin",
+          icon: "trash",
           label: "Delete table",
           className: "md-danger",
           onClick: act(deleteTableAt, "active"),
@@ -203,7 +203,7 @@ class TableControls {
 
     this.deleteRowHandle = previewOn(
       iconButton({
-        icon: "bin",
+        icon: "trash",
         label: "Delete row",
         className: "md-table-handle md-danger is-row",
         onClick: act(deleteRowAt, "handle"),
@@ -213,7 +213,7 @@ class TableControls {
     ) as HTMLButtonElement;
     this.deleteColHandle = previewOn(
       iconButton({
-        icon: "bin",
+        icon: "trash",
         label: "Delete column",
         className: "md-table-handle md-danger is-col",
         onClick: act(deleteColumnAt, "handle"),
@@ -329,7 +329,7 @@ class TableControls {
       const table = this.tableBox(active);
       if (table) {
         this.toolbar.style.left = `${table.left - origin.left + table.width / 2}px`;
-        this.toolbar.style.top = `${table.bottom - origin.top + 14}px`;
+        this.toolbar.style.top = `${table.bottom - origin.top + 8}px`;
       }
     }
     this.handles.hidden = !handle;
@@ -344,7 +344,8 @@ class TableControls {
       }
       const cell = cellDom.getBoundingClientRect();
       const left = table.left - origin.left - handleOffset;
-      const top = table.top - origin.top - handleOffset;
+      // On the top border: the cells' top padding has room, the block above may not.
+      const top = table.top - origin.top;
       this.place(".is-row", left, cell.top - origin.top + cell.height / 2);
       this.place(".is-row-insert", left, cell.bottom - origin.top);
       this.place(".is-col", cell.left - origin.left + cell.width / 2, top);

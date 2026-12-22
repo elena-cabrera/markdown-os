@@ -1,4 +1,5 @@
 import type { HLJSApi } from "highlight.js";
+import type { LanguageName } from "../languages.ts";
 import { loadLanguage } from "./languages.ts";
 
 /** A highlighted range of a code block's text, with highlight.js class names. */
@@ -9,10 +10,10 @@ export interface Token {
 }
 
 let core: Promise<HLJSApi> | null = null;
-const registered = new Map<string, Promise<HLJSApi>>();
+const registered = new Map<LanguageName, Promise<HLJSApi>>();
 
 /** highlight.js core with `name` registered. Both load on first use. */
-function highlighterFor(name: string): Promise<HLJSApi> {
+function highlighterFor(name: LanguageName): Promise<HLJSApi> {
   core ??= import("highlight.js/lib/core").then((module) => module.default);
   let ready = registered.get(name);
   if (!ready) {
@@ -26,13 +27,13 @@ function highlighterFor(name: string): Promise<HLJSApi> {
 }
 
 /** Highlight `code` as language `name` (a canonical name from `languageName`). */
-export async function highlightCode(code: string, name: string): Promise<Token[]> {
+export async function highlightCode(code: string, name: LanguageName): Promise<Token[]> {
   const hljs = await highlighterFor(name);
   return tokensFromHtml(hljs.highlight(code, { language: name, ignoreIllegals: true }).value);
 }
 
 /** Highlighted HTML, for the static print copy. */
-export async function highlightHtml(code: string, name: string): Promise<string> {
+export async function highlightHtml(code: string, name: LanguageName): Promise<string> {
   const hljs = await highlighterFor(name);
   return hljs.highlight(code, { language: name, ignoreIllegals: true }).value;
 }

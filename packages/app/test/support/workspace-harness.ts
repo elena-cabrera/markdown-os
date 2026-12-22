@@ -43,6 +43,10 @@ export class ScriptedPrompts implements WorkspacePrompts {
     this.asked.push("replace");
     return this.replaceAnswer;
   }
+  async replaceOpen() {
+    this.asked.push("replace open");
+    return this.replaceAnswer;
+  }
   error(title: string, message: string) {
     this.errors.push(`${title}: ${message}`);
   }

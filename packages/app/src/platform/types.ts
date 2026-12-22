@@ -67,7 +67,7 @@ export type PlatformEvent =
   | { type: "open-path"; path: string }
   /** A native menu item. */
   | { type: "menu"; command: "open" | "close-workspace" | "undo" | "redo" }
-  /** The window wants to close. Save, then call `finishClose`. */
+  /** The app wants to quit. Save, then call `finishClose`. */
   | { type: "close-requested" }
   /** Live sync with the local server went away or came back. */
   | { type: "connection"; online: boolean };
@@ -113,6 +113,11 @@ export interface Platform {
   checkForUpdate?(): Promise<{ version: string; url: string } | null>;
   /** Desktop: the first frame is painted, the window can be shown. */
   ready?(): void;
-  /** Desktop: answer to `close-requested`. */
-  finishClose?(): void;
+  /** Desktop: answer to `close-requested`. False keeps the app open: the user stayed. */
+  finishClose?(quit: boolean): void;
+  /**
+   * Desktop: a markdown file dropped while there is no folder to import it into. The shell
+   * finds its path and answers with an `open-path` event.
+   */
+  openDropped?(file: File): void;
 }

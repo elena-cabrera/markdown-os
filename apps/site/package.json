@@ -4,7 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build"
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/build.ts && node scripts/serve.ts",
+    "preview": "node scripts/serve.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "capture": "node scripts/capture.ts",
+    "releases:snapshot": "node scripts/releases-snapshot.ts"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
   }
 }

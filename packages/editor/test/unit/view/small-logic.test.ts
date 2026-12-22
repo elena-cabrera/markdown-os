@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isRichHtml, looksLikeMarkdown } from "../../../src/clipboard/detect.ts";
+import { languageName } from "../../../src/view/languages.ts";
 import { tokensFromHtml } from "../../../src/view/lazy/highlight.ts";
-import { languageName } from "../../../src/view/lazy/languages.ts";
 import { isAllowedHref, isExternalHref } from "../../../src/view/urls.ts";
 
 describe("looksLikeMarkdown", () => {

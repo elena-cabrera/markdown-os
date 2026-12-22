@@ -1,12 +1,10 @@
 import type { LanguageFn } from "highlight.js";
+import type { LanguageName } from "../languages.ts";
 
 type Loader = () => Promise<{ default: LanguageFn }>;
 
-/**
- * Languages that can be highlighted, each in its own lazy chunk. The import paths are literal
- * so the bundler can split them; anything not listed here is shown without colours.
- */
-const loaders: Record<string, Loader> = {
+/** Each language in its own chunk. The import paths are literal so the bundler can split them. */
+const loaders: Record<LanguageName, Loader> = {
   bash: () => import("highlight.js/lib/languages/bash"),
   c: () => import("highlight.js/lib/languages/c"),
   cpp: () => import("highlight.js/lib/languages/cpp"),
@@ -48,55 +46,6 @@ const loaders: Record<string, Loader> = {
   yaml: () => import("highlight.js/lib/languages/yaml"),
 };
 
-const aliases: Record<string, string> = {
-  sh: "bash",
-  zsh: "bash",
-  "c++": "cpp",
-  cc: "cpp",
-  h: "c",
-  hpp: "cpp",
-  cs: "csharp",
-  docker: "dockerfile",
-  ex: "elixir",
-  golang: "go",
-  gql: "graphql",
-  hs: "haskell",
-  toml: "ini",
-  js: "javascript",
-  jsx: "javascript",
-  mjs: "javascript",
-  cjs: "javascript",
-  jsonc: "json",
-  kt: "kotlin",
-  tex: "latex",
-  make: "makefile",
-  md: "markdown",
-  objc: "objectivec",
-  pl: "perl",
-  text: "plaintext",
-  txt: "plaintext",
-  ps1: "powershell",
-  py: "python",
-  rb: "ruby",
-  rs: "rust",
-  console: "shell",
-  ts: "typescript",
-  tsx: "typescript",
-  html: "xml",
-  svg: "xml",
-  vue: "xml",
-  yml: "yaml",
-};
-
-/** Canonical name of a fence language, or null when it cannot be highlighted. */
-export function languageName(info: string): string | null {
-  const lang = info.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
-  const name = aliases[lang] ?? lang;
-  return name in loaders ? name : null;
-}
-
-export function loadLanguage(name: string): Promise<LanguageFn> {
-  const loader = loaders[name];
-  if (!loader) return Promise.reject(new Error(`No highlighter for ${name}`));
-  return loader().then((module) => module.default);
+export function loadLanguage(name: LanguageName): Promise<LanguageFn> {
+  return loaders[name]().then((module) => module.default);
 }

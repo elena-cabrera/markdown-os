@@ -73,7 +73,7 @@ export function TopBar() {
             data-tooltip="Download markdown"
             aria-label="Download markdown file"
             disabled={!doc}
-            onClick={() => downloadActive(app)}
+            onClick={() => void downloadActive(app)}
           >
             <DownloadIcon />
             <span class="label">Download</span>

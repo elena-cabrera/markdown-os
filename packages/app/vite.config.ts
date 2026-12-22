@@ -29,6 +29,10 @@ export default defineConfig(({ mode }) => {
       // Everything above this size is a lazy chunk (mermaid, katex); the entry is budgeted in CI.
       chunkSizeWarningLimit: 700,
       sourcemap: false,
+      rolldownOptions: {
+        // Everything the first screen runs in one file: one request instead of a dozen.
+        output: { codeSplitting: { groups: [{ name: "startup", tags: ["$initial"] }] } },
+      },
     },
     server: { port: 5173, strictPort: true },
     clearScreen: false,

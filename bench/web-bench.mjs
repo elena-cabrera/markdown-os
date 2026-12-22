@@ -11,11 +11,14 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 //        [--fixtures doc-10k.md,doc-100k.md,doc-1m.md] [--loads 7] [--opens 5] [--typing-runs 3]
 //        [--workspace <dir served by the server; fixtures are restored into it before every page>]
 //        [--keys 40] [--key-interval 100] [--scroll-runs 3] [--cpu-throttle 1] [--only load,open,type,serialize,scroll,heap]
+//        [--browser chromium|webkit]
+//
+// WebKit has no DevTools protocol here: CPU throttling, heap figures and JS coverage are Chromium only.
 //
 // The server at --url must already be serving a workspace that contains the fixture files
 // (byte-identical copies of bench/fixtures/*). Typing autosaves into that workspace, so give it a
 // throwaway copy. Everything version-specific lives in the adapter module.
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 import { parseArgs, round, sleep, summarize } from "./lib/stats.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,6 +34,7 @@ const args = parseArgs(process.argv.slice(2), {
   "cpu-throttle": "1",
   only: "load,open,type,serialize,scroll,heap",
   "fixtures-dir": join(here, "fixtures"),
+  browser: "chromium",
 });
 if (!args.url) {
   console.error("--url is required");
@@ -56,11 +60,14 @@ const fixtureText = Object.fromEntries(
 
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
 
-const browser = await chromium.launch({
-  channel: "chromium", // full Chromium in new headless mode (real compositor), not headless_shell
-  headless: true,
-  args: ["--enable-precise-memory-info"],
-});
+const isChromium = args.browser === "chromium";
+const browser = isChromium
+  ? await chromium.launch({
+      channel: "chromium", // full Chromium in new headless mode (real compositor), not headless_shell
+      headless: true,
+      args: ["--enable-precise-memory-info"],
+    })
+  : await webkit.launch({ headless: true });
 
 // Instrumentation installed in every page before app scripts run.
 function observerInitScript() {
@@ -108,9 +115,10 @@ async function newPage() {
   const page = await context.newPage();
   await page.addInitScript(observerInitScript);
   await page.addInitScript(adapter.initScript);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Performance.enable");
-  if (CPU_THROTTLE > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
+  const cdp = isChromium ? await context.newCDPSession(page) : null;
+  await cdp?.send("Performance.enable");
+  if (cdp && CPU_THROTTLE > 1)
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_THROTTLE });
   page.setDefaultTimeout(180_000);
   return { context, page, cdp };
 }
@@ -142,6 +150,7 @@ async function loadAndOpen(page, f) {
 }
 
 async function heap(cdp) {
+  if (!cdp) return null;
   await cdp.send("HeapProfiler.collectGarbage");
   await sleep(100);
   await cdp.send("HeapProfiler.collectGarbage");
@@ -190,7 +199,7 @@ const results = {
       cores: os.cpus().length,
       memGB: round(os.totalmem() / 2 ** 30),
     },
-    browser: `chromium ${browser.version()} (Playwright, headless new mode)`,
+    browser: `${args.browser} ${browser.version()} (Playwright, headless)`,
     viewport: VIEWPORT,
     cpuThrottle: CPU_THROTTLE,
     params: { N_LOADS, N_OPENS, N_TYPING, N_KEYS, KEY_INTERVAL, N_SCROLL, fixtures },
@@ -207,7 +216,7 @@ if (only.has("load")) {
   const bodies = new Map();
   for (let i = 0; i < N_LOADS; i++) {
     const { context, page, cdp } = await newPage();
-    const wantCoverage = i === 0;
+    const wantCoverage = i === 0 && isChromium;
     if (wantCoverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await page.goto(adapter.shellUrl(base), { waitUntil: "commit" });
     await page.waitForFunction(adapter.shellReady, null, { polling: "raf" });

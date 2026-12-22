@@ -2,12 +2,10 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { history } from "prosemirror-history";
 import type { Plugin } from "prosemirror-state";
-import { tableEditing } from "prosemirror-tables";
 import { clipboardPlugin } from "../clipboard/clipboard.ts";
 import type { EditorContext } from "../context.ts";
 import { findPlugin } from "../find/find-plugin.ts";
 import { sourcePlugin } from "../session/source-plugin.ts";
-import { tableControlsPlugin } from "../tables/table-controls.ts";
 import { caretBlockPlugin } from "../view/caret-block.ts";
 import { codeHighlightPlugin } from "../view/code-highlight.ts";
 import { gapHandlesPlugin } from "../view/gap-handles.ts";
@@ -20,8 +18,8 @@ export interface PluginOptions {
   context: EditorContext;
   /** The scroll container. */
   scroller: HTMLElement;
-  /** Positioned element that holds the table controls. */
-  overlay: HTMLElement;
+  /** Table support, once loaded (`loadTablePlugins`). */
+  tables: Plugin[];
   scrollToAnchor: (slug: string) => void;
 }
 
@@ -29,13 +27,13 @@ export interface PluginOptions {
 export function editorPlugins({
   context,
   scroller,
-  overlay,
+  tables,
   scrollToAnchor,
 }: PluginOptions): Plugin[] {
   return [
     sourcePlugin(),
     markdownInputRules(),
-    tableEditing({ allowTableNodeSelection: true }),
+    ...tables,
     ...editorKeymap(context),
     blocksPlugin(),
     history(),
@@ -47,6 +45,5 @@ export function editorPlugins({
     codeHighlightPlugin(),
     findPlugin(),
     gapHandlesPlugin(scroller),
-    tableControlsPlugin(overlay),
   ];
 }

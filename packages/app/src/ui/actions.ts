@@ -55,10 +55,10 @@ export function importFromComputer(app: App): void {
 }
 
 /** Web "Download": the active document as a .md file. */
-export function downloadActive(app: App): void {
+export async function downloadActive(app: App): Promise<void> {
   const doc = app.workspace.active.value;
   if (!doc) return;
-  const blob = new Blob([app.editor.markdown(doc.session)], {
+  const blob = new Blob([await app.editor.markdown(doc.session)], {
     type: "text/markdown;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);

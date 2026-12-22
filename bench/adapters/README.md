@@ -30,6 +30,10 @@ node bench/run-web-v2.mjs --binary target/release/markdown-os --work <scratch> -
 node bench/medians.mjs --out bench/results/v2.json <scratch>/web-10k-100k.json <scratch>/web-1m.json
 ```
 
+`--browser webkit` runs the same steps in Playwright's WebKit, the engine of the macOS app. WebKit
+has no CDP, so there is no CPU throttling, heap or coverage there: compare its numbers with other
+WebKit runs only.
+
 `results/v1.json` holds the medians of the v1 (1.3.0) runs on the same machine and fixtures, web and desktop.
 
 The desktop bench (`desktop-bench.mjs --app <.app> --ready cdp|stdout`) measured v1 and is not in this

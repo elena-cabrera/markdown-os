@@ -6,13 +6,14 @@ import { runCommand } from "./commands/run.ts";
 import { createContext } from "./context.ts";
 import { findState, setFind } from "./find/find-plugin.ts";
 import { PropertiesPanel } from "./frontmatter/panel.ts";
-import { parseMarkdown, serializeMarkdown } from "./markdown/index.ts";
+import { parseMarkdown } from "./markdown/index.ts";
 import { collectHeadings, sameOutline, touchesHeadings } from "./outline/headings.ts";
-import { renderForPrint } from "./print.ts";
 import { schema } from "./schema.ts";
+import { loadSerializer } from "./serializer.ts";
 import { externalChange } from "./session/external.ts";
 import { sourceOf } from "./session/source-plugin.ts";
-import { editorPlugins } from "./state/plugins.ts";
+import { editorPlugins, type PluginOptions } from "./state/plugins.ts";
+import { hasTable, loadTablePlugins } from "./tables/table-support.ts";
 import type {
   ActiveState,
   DocSession,
@@ -69,16 +70,35 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
   let emittedOutline: HeadingInfo[] | null = null;
   let outlineTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const plugins = editorPlugins({
+  const pluginOptions: PluginOptions = {
     context,
     scroller: mount,
-    overlay: root,
+    tables: [],
     scrollToAnchor: (slug) => {
       const heading = headings().find((item) => item.slug === slug);
       if (heading) scrollToHeading(heading);
     },
-  });
+  };
+  let plugins = editorPlugins(pluginOptions);
   const blank = EditorState.create({ schema, plugins });
+  let tablesLoading: Promise<void> | null = null;
+
+  /** Table support loads on first use; every session picks it up when it is next shown. */
+  function loadTables(): Promise<void> {
+    tablesLoading ??= loadTablePlugins().then((tablePlugins) => {
+      if (view.isDestroyed) return;
+      pluginOptions.tables = tablePlugins(root);
+      plugins = editorPlugins(pluginOptions);
+      if (!current) return;
+      current.state = withPlugins(view.state);
+      view.updateState(current.state);
+    });
+    return tablesLoading;
+  }
+
+  function withPlugins(state: EditorState): EditorState {
+    return state.plugins.length === plugins.length ? state : state.reconfigure({ plugins });
+  }
 
   const view: EditorView = new EditorView(root, {
     state: blank,
@@ -176,8 +196,12 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
     current = session;
     lastActive = null;
     root.hidden = !session;
+    if (session) session.state = withPlugins(session.state);
     view.updateState(session ? session.state : blank);
     if (session) {
+      if (!tablesLoading && hasTable(session.state.doc)) void loadTables();
+      // Not needed to show it, but a copy right away should already give markdown.
+      void loadSerializer();
       mount.scrollTop = session.scrollTop;
       const anchor = anchors.get(session);
       if (anchor && anchor.pos <= session.state.doc.content.size) {
@@ -201,8 +225,9 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
     get session() {
       return current;
     },
-    markdown(session) {
+    async markdown(session) {
       const state = session === current ? view.state : session.state;
+      const { serializeMarkdown } = await loadSerializer();
       return serializeMarkdown(state.doc, sourceOf(state));
     },
     applyExternal(session, text) {
@@ -213,7 +238,9 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
       else session.state = state.apply(tr);
     },
     run(command) {
-      if (current) runCommand(view, context, command);
+      if (!current) return;
+      runCommand(view, context, command);
+      if (command === "table") void loadTables();
     },
     headings: () => (current ? headings() : []),
     scrollToHeading,
@@ -257,8 +284,14 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
       listeners[event].add(listener as never);
       return () => listeners[event].delete(listener as never);
     },
-    renderForPrint: (session) =>
-      renderForPrint((session === current ? view.state : session.state).doc, host),
+    async renderForPrint(session) {
+      const doc = (session === current ? view.state : session.state).doc;
+      const { renderForPrint } = await import("./print.ts");
+      return renderForPrint(doc, host);
+    },
+    async preload() {
+      await Promise.all([loadTables(), loadSerializer(), import("./print.ts")]);
+    },
     destroy() {
       clearTimeout(outlineTimer);
       view.destroy();

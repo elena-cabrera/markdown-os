@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PlatformError } from "../../src/platform/types.ts";
+import { type Boot, PlatformError } from "../../src/platform/types.ts";
 import { MAX_TABS } from "../../src/state/workspace.ts";
 import { startWorkspace } from "../support/workspace-harness.ts";
 
@@ -157,7 +157,7 @@ describe("conflicts and external changes", () => {
     type("mine");
     await afterAutosave();
     const session = workspace.active.value?.session;
-    expect(session && editor.markdown(session)).toBe("theirs");
+    expect(session && (await editor.markdown(session))).toBe("theirs");
     expect(platform.text("a.md")).toBe("theirs");
     expect(workspace.active.value?.dirty.value).toBe(false);
   });
@@ -168,7 +168,7 @@ describe("conflicts and external changes", () => {
     platform.externalWrite("a.md", "new");
     await workspace.handleEvent({ type: "doc-changed", path: "a.md" });
     const session = workspace.active.value?.session;
-    expect(session && editor.markdown(session)).toBe("new");
+    expect(session && (await editor.markdown(session))).toBe("new");
     expect(status.text).toBe("Reloaded from disk");
     expect(prompts.asked).toEqual([]);
     expect(workspace.active.value?.dirty.value).toBe(false);
@@ -385,6 +385,24 @@ describe("file operations", () => {
     expect(platform.files.has("image.png")).toBe(false);
     expect(workspace.active.value?.path.value).toBe("b.markdown");
   });
+
+  it("with one file open, an imported file replaces its text once confirmed", async () => {
+    const file = { info: { kind: "file", location: "/x/notes.md", file: "notes.md" } } as const;
+    const { workspace, platform, prompts, editor } = await startWorkspace(
+      { "notes.md": "old" },
+      file,
+    );
+    await workspace.importFiles([new File(["new"], "dropped.md")]);
+    expect(prompts.asked).toEqual(["replace open"]);
+    expect(platform.text("notes.md")).toBe("old");
+
+    prompts.replaceAnswer = true;
+    await workspace.importFiles([new File(["new"], "dropped.md")]);
+    expect(platform.text("notes.md")).toBe("new");
+    expect(platform.files.has("dropped.md")).toBe(false);
+    const session = workspace.active.value?.session;
+    expect(session && (await editor.markdown(session))).toBe("new");
+  });
 });
 
 describe("leaving a workspace", () => {
@@ -402,6 +420,49 @@ describe("leaving a workspace", () => {
     expect(platform.text("a.md")).toBe("A1");
     expect(workspace.info.value.kind).toBe("empty");
     expect(workspace.tabs.value).toEqual([]);
+  });
+
+  it("opens files that arrive together one after another, ending with the last", async () => {
+    const { workspace } = await startWorkspace({ "a.md": "A" });
+    const opened: string[] = [];
+    const bootOf = (file: string): Boot => ({
+      workspace: { kind: "file", location: `/docs/${file}`, file },
+      files: null,
+      doc: { path: file, text: file, revision: file },
+      appVersion: "2",
+      os: "macos",
+    });
+    const slowly = (file: string, ms: number) => async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      opened.push(file);
+      return bootOf(file);
+    };
+    const both = Promise.all([
+      workspace.switchTo(slowly("b.md", 30)),
+      workspace.switchTo(slowly("c.md", 0)),
+    ]);
+    await vi.runAllTimersAsync();
+    await both;
+    expect(opened).toEqual(["b.md", "c.md"]);
+    expect(workspace.info.value.file).toBe("c.md");
+    expect(workspace.active.value?.path.value).toBe("c.md");
+  });
+
+  it("answers a quit request: quit once saved, stay when the user keeps unsaved edits", async () => {
+    const { workspace, platform, prompts, type } = await startWorkspace({ "a.md": "A" });
+    const finishClose = vi.fn();
+    Object.assign(platform, { finishClose });
+    await workspace.open("a.md");
+    type("A1");
+    await workspace.handleEvent({ type: "close-requested" });
+    expect(platform.text("a.md")).toBe("A1");
+    expect(finishClose).toHaveBeenLastCalledWith(true);
+
+    platform.failWrites = new PlatformError("io", "disk full");
+    type("A2");
+    await workspace.handleEvent({ type: "close-requested" });
+    expect(prompts.asked).toEqual(["leave"]);
+    expect(finishClose).toHaveBeenLastCalledWith(false);
   });
 
   it("stays when edits cannot be saved and the user does not give them up", async () => {

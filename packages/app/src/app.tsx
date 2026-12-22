@@ -13,6 +13,7 @@ import { browserLocation } from "./ui/browser-location.ts";
 import { installDropImport } from "./ui/drop.ts";
 import { followFullscreen } from "./ui/focus-mode.ts";
 import { installShortcuts } from "./ui/keyboard.ts";
+import { prefetchLazyParts } from "./ui/lazy-parts.ts";
 import { installLifecycle } from "./ui/lifecycle.ts";
 import { dialogPrompts } from "./ui/prompts.ts";
 import { Shell } from "./ui/Shell.tsx";
@@ -92,5 +93,6 @@ export async function startApp({
   followFullscreen(layout, signal);
 
   await workspace.start();
+  prefetchLazyParts(app);
   return app;
 }

@@ -17,7 +17,6 @@ import { promptInsertLink } from "../commands/link.ts";
 import { commandFor } from "../commands/run.ts";
 import type { EditorContext } from "../context.ts";
 import { schema } from "../schema.ts";
-import { enterInCell, shiftTabInCell, tabInCell } from "../tables/table-commands.ts";
 import { isMac } from "../ui/shortcuts.ts";
 import {
   backspaceInListStart,
@@ -82,7 +81,7 @@ const stayInList: Command = (state) => {
 
 export function editorKeymap(context: EditorContext) {
   const keys: Record<string, Command> = {
-    Enter: chainCommands(enterInCell, enterBesideBlock, exitCodeOnTripleEnter, enterInList),
+    Enter: chainCommands(enterBesideBlock, exitCodeOnTripleEnter, enterInList),
     "Shift-Enter": hardBreak,
     "Mod-Enter": exitCode,
     Backspace: chainCommands(
@@ -94,8 +93,8 @@ export function editorKeymap(context: EditorContext) {
       selectNodeBackward,
     ),
     Delete: chainCommands(deleteSelection, deleteNearBlock, joinForward, selectNodeForward),
-    Tab: chainCommands(tabInCell, indentCode(1), sinkKeepingStyle, stayInList),
-    "Shift-Tab": chainCommands(shiftTabInCell, indentCode(-1), liftListItem(list_item), stayInList),
+    Tab: chainCommands(indentCode(1), sinkKeepingStyle, stayInList),
+    "Shift-Tab": chainCommands(indentCode(-1), liftListItem(list_item), stayInList),
     Escape: escapeBlock,
     ArrowDown: exitCodeVertically(1),
     ArrowUp: exitCodeVertically(-1),
