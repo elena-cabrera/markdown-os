@@ -19,8 +19,8 @@ use crate::watch::{self, Watch};
 pub struct Workspace {
     /// Canonical folder: the opened folder, or the folder of the opened file.
     root: PathBuf,
-    /// The document of a single-file workspace.
-    file: Option<RelPath>,
+    /// A single-file workspace. Its document is `State::file`, which follows renames on disk.
+    single: bool,
     state: Arc<Mutex<State>>,
 }
 
@@ -68,13 +68,16 @@ impl Workspace {
     fn new(root: PathBuf, file: Option<RelPath>) -> Self {
         Self {
             root,
-            file,
-            state: Arc::default(),
+            single: file.is_some(),
+            state: Arc::new(Mutex::new(State {
+                file,
+                ..State::default()
+            })),
         }
     }
 
     pub fn info(&self) -> WorkspaceInfo {
-        match &self.file {
+        match self.file() {
             Some(file) => WorkspaceInfo {
                 kind: WorkspaceKind::File,
                 location: Some(display_path(&file.to_path(&self.root))),
@@ -90,7 +93,7 @@ impl Workspace {
 
     /// Every markdown file, sorted with folders first at each level. A file workspace lists its file.
     pub fn list(&self) -> Vec<String> {
-        let files = match &self.file {
+        let files = match self.file() {
             Some(file) => vec![file.as_str().to_owned()],
             None => list_markdown(&self.root, ""),
         };
@@ -305,7 +308,7 @@ impl Workspace {
     pub fn watch(&self, on_event: impl Fn(WatchEvent) + Send + 'static) -> Result<Watch> {
         watch::start(
             self.root.clone(),
-            self.file.as_ref().map(|file| file.as_str().to_owned()),
+            self.single,
             Arc::clone(&self.state),
             on_event,
         )
@@ -315,14 +318,19 @@ impl Workspace {
         state::lock(&self.state)
     }
 
+    /// The document of a single-file workspace, under its current name.
+    fn file(&self) -> Option<RelPath> {
+        self.lock().file.clone()
+    }
+
     fn require_folder(&self) -> Result<()> {
-        match self.file {
-            Some(_) => Err(Error::new(
+        if self.single {
+            return Err(Error::new(
                 ErrorCode::Unsupported,
                 "A single-file workspace cannot create, rename or delete files.",
-            )),
-            None => Ok(()),
+            ));
         }
+        Ok(())
     }
 
     /// A markdown document of this workspace.
@@ -331,8 +339,8 @@ impl Workspace {
         if !rel.is_markdown() {
             return Err(Error::invalid_path(path, "not a markdown file"));
         }
-        match &self.file {
-            Some(file) if *file != rel => Err(Error::invalid_path(
+        match self.file() {
+            Some(file) if file != rel => Err(Error::invalid_path(
                 path,
                 "not the document of this workspace",
             )),

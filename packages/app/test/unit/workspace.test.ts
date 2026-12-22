@@ -241,6 +241,15 @@ describe("conflicts and external changes", () => {
     expect(workspace.active.value?.path.value).toBe("b.md");
   });
 
+  it("writes pending edits at once when the session ends", async () => {
+    const { workspace, platform, prompts, type } = await startWorkspace({ "a.md": "A" });
+    await workspace.open("a.md");
+    type("A1");
+    await workspace.handleEvent({ type: "save-now" });
+    expect(platform.text("a.md")).toBe("A1");
+    expect(prompts.asked).toEqual([]);
+  });
+
   it("marks a document deleted on disk and recreates it only after asking", async () => {
     const { workspace, platform, prompts, type } = await startWorkspace({ "a.md": "A" });
     await workspace.open("a.md");
@@ -261,6 +270,38 @@ describe("conflicts and external changes", () => {
     expect(prompts.asked).toEqual(["recreate", "recreate"]);
     expect(platform.text("a.md")).toBe("still here!");
     expect(workspace.active.value?.deleted.value).toBe(false);
+  });
+});
+
+describe("a case-only rename by another program", () => {
+  it("renames the tab, and later saves keep the new name", async () => {
+    const { workspace, platform, location, type } = await startWorkspace({ "Notes.md": "N" });
+    await workspace.open("Notes.md");
+    const file = platform.files.get("Notes.md");
+    platform.externalDelete("Notes.md");
+    if (file) platform.files.set("notes.md", file);
+    await workspace.handleEvent({ type: "doc-renamed", from: "Notes.md", to: "notes.md" });
+    expect(workspace.active.value?.path.value).toBe("notes.md");
+    expect(location.title).toBe("notes.md");
+    expect(location.param).toBe("notes.md");
+    expect(workspace.files.value).toEqual(["notes.md"]);
+    type("N2");
+    await afterAutosave();
+    expect(platform.writes.map((write) => write.path)).toEqual(["notes.md"]);
+  });
+
+  it("renames the document of a file workspace", async () => {
+    const { workspace, location } = await startWorkspace(
+      { "Notes.md": "N" },
+      { info: { kind: "file", location: "/x/Notes.md", file: "Notes.md" } },
+    );
+    await workspace.handleEvent({ type: "doc-renamed", from: "Notes.md", to: "notes.md" });
+    expect(workspace.info.value).toEqual({
+      kind: "file",
+      location: "/x/notes.md",
+      file: "notes.md",
+    });
+    expect(location.title).toBe("notes.md");
   });
 });
 

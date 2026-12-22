@@ -12,6 +12,7 @@ use crate::context_menu::{self, ContextMenuRequest};
 #[cfg(target_os = "macos")]
 use crate::dropped;
 use crate::ipc_body;
+use crate::menu::{self, UndoState};
 use crate::shell::Shell;
 use crate::{dialogs, lifecycle, pdf, window};
 
@@ -37,6 +38,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'st
         finish_close,
         export_pdf,
         context_menu,
+        undo_state,
+        window_theme,
     ]
 }
 
@@ -183,6 +186,18 @@ async fn export_pdf(window: WebviewWindow, suggested_name: String) -> Result<boo
 
 #[tauri::command]
 fn context_menu(window: WebviewWindow, request: ContextMenuRequest) -> Result<()> {
-    context_menu::popup(&window, request)
+    context_menu::popup(&window, &request)
         .map_err(|error| Error::new(ErrorCode::Io, error.to_string()))
+}
+
+/// The theme the user chose is dark (true) or light (false); null follows the system.
+#[tauri::command]
+fn window_theme(window: WebviewWindow, dark: Option<bool>) {
+    window::set_theme(&window, dark);
+}
+
+/// Whether Undo and Redo can act now, for the Edit menu.
+#[tauri::command]
+fn undo_state(app: AppHandle, state: UndoState) {
+    menu::set_undo_state(&app, state);
 }

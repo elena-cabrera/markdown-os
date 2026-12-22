@@ -61,16 +61,25 @@ export type PlatformEvent =
   /** A document changed on disk, and not because of `writeDoc`. */
   | { type: "doc-changed"; path: string }
   | { type: "doc-removed"; path: string }
+  /** Another program changed the case of a document's name (`Notes.md` to `notes.md`). */
+  | { type: "doc-renamed"; from: string; to: string }
   /** Files were added, removed or renamed. */
   | { type: "files-changed" }
   /** The OS asked to open a file or folder. Save first, then call `openPath`. */
   | { type: "open-path"; path: string }
   /** A native menu item. */
   | { type: "menu"; command: "open" | "close-workspace" | "undo" | "redo" }
+  /** The session is ending (Windows logoff or shutdown): write pending edits now, without asking. */
+  | { type: "save-now" }
   /** The app wants to quit. Save, then call `finishClose`. */
   | { type: "close-requested" }
   /** Live sync with the local server went away or came back. */
   | { type: "connection"; online: boolean };
+
+export interface UndoState {
+  canUndo: boolean;
+  canRedo: boolean;
+}
 
 export interface Platform {
   readonly kind: PlatformKind;
@@ -113,6 +122,10 @@ export interface Platform {
   checkForUpdate?(): Promise<{ version: string; url: string } | null>;
   /** Desktop: the first frame is painted, the window can be shown. */
   ready?(): void;
+  /** Desktop: the title bar is dark (true) or light (false), or follows the system (null). */
+  windowTheme?(dark: boolean | null): void;
+  /** Desktop: whether the editor can undo and redo, for the native Edit and context menus. */
+  undoState?(state: UndoState): void;
   /** Desktop: answer to `close-requested`. False keeps the app open: the user stayed. */
   finishClose?(quit: boolean): void;
   /**

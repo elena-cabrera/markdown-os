@@ -31,8 +31,8 @@ url = "=2.5.9"
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "alloc", "objc2"] }
 objc2 = "=0.6.5"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPrintInfo", "NSPrintOperation", "NSView", "NSWindow", "NSResponder", "NSApplication", "NSPasteboard", "NSPasteboardItem"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPrintInfo", "NSPrintOperation", "NSView", "NSWindow", "NSResponder", "NSApplication", "NSPasteboard", "NSPasteboardItem", "NSEvent", "NSGraphicsContext"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray", "NSNotification"] }
 objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "WKWebView", "objc2-app-kit"] }
 
 [dev-dependencies]
@@ -44,4 +44,4 @@ tauri-plugin-single-instance = "=2.5.5"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
-windows = "=0.62.2"
+windows = { version = "=0.62.2", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

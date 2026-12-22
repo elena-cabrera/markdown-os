@@ -405,11 +405,18 @@ export class Workspace {
         this.onDiskRemove(event.path);
         await this.refreshFiles();
         break;
+      case "doc-renamed":
+        this.onDiskRename(event.from, event.to);
+        await this.refreshFiles();
+        break;
       case "files-changed":
         await this.refreshFiles();
         break;
       case "connection":
         this.status.offline.value = !event.online;
+        break;
+      case "save-now":
+        await this.flushAll();
         break;
       case "close-requested":
         this.deps.platform.finishClose?.(await this.leave());
@@ -495,6 +502,20 @@ export class Workspace {
   private onDiskRemove(path: string): void {
     const doc = this.find(path);
     if (doc) doc.deleted.value = true;
+  }
+
+  /** The tab takes the new name, so later saves keep it. */
+  private onDiskRename(from: string, to: string): void {
+    const info = this.info.value;
+    batch(() => {
+      const doc = this.find(from);
+      if (doc) doc.path.value = to;
+      if (info.file === from) {
+        const location = info.location && info.location.slice(0, -from.length) + to;
+        this.info.value = { ...info, file: to, location };
+      }
+    });
+    this.syncLocation();
   }
 
   async createFile(name: string): Promise<void> {

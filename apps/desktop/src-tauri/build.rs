@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "finish_close",
     "export_pdf",
     "context_menu",
+    "undo_state",
+    "window_theme",
 ];
 
 const DIST: &str = "../../../packages/app/dist/desktop";

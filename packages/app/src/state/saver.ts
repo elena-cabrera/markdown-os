@@ -13,15 +13,17 @@ export interface SaverTiming {
   maxWaitMs: number;
 }
 
-export const DEFAULT_TIMING: SaverTiming = { debounceMs: 400, maxWaitMs: 2000 };
+export const DEFAULT_TIMING: SaverTiming = { debounceMs: 400, maxWaitMs: 1000 };
 
 /**
  * Schedules the writes of one document: debounced after edits, never more than one in flight.
  * Writes run in order on a chain; a write starts only if the document is still dirty then.
+ * An edit only notes its time: the one timer, when it fires, decides whether to write or wait.
  */
 export class Saver {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private firstEditAt: number | null = null;
+  private lastEditAt = 0;
   private chain: Promise<void> = Promise.resolve();
   private queued: Promise<void> | null = null;
   private writing = false;
@@ -34,12 +36,21 @@ export class Saver {
   /** The document was edited: save soon. */
   edited(): void {
     const now = Date.now();
+    this.lastEditAt = now;
     this.firstEditAt ??= now;
-    const waited = now - this.firstEditAt;
-    const delay = Math.max(0, Math.min(this.timing.debounceMs, this.timing.maxWaitMs - waited));
-    if (this.timer) clearTimeout(this.timer);
+    if (!this.timer) this.wake(this.timing.debounceMs);
+  }
+
+  private wake(delay: number): void {
     this.timer = setTimeout(() => {
       this.timer = null;
+      const quiet = this.lastEditAt + this.timing.debounceMs;
+      const due = Math.min(quiet, (this.firstEditAt ?? 0) + this.timing.maxWaitMs);
+      const left = due - Date.now();
+      if (left > 0) {
+        this.wake(left);
+        return;
+      }
       this.firstEditAt = null;
       void this.enqueue();
     }, delay);

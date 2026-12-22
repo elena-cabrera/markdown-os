@@ -47,7 +47,12 @@ export default async function createPlatform(): Promise<Platform> {
 function createCliPlatform(boot: Boot): Platform {
   const docs = new OpenDocs(boot.doc?.path);
   const listFiles = () => request<string[]>("GET", "/api/files");
-  const events = liveEvents(async () => docs.recheck(new Set(await listFiles())));
+  const events = liveEvents(
+    async () => docs.recheck(new Set(await listFiles())),
+    (event) => {
+      if (event.type === "doc-renamed") docs.rename(event.from, event.to);
+    },
+  );
   return {
     kind: "cli",
     boot: async () => boot,
@@ -144,7 +149,10 @@ class OpenDocs {
  * One `EventSource` shared by all listeners, open while anyone listens. Events sent while the
  * connection was down are lost, so after a reconnect `recheck` supplies the events that matter.
  */
-function liveEvents(recheck: () => Promise<PlatformEvent[]>) {
+function liveEvents(
+  recheck: () => Promise<PlatformEvent[]>,
+  received: (event: PlatformEvent) => void,
+) {
   const listeners = new Set<(event: PlatformEvent) => void>();
   let source: EventSource | null = null;
   let online: boolean | null = null;
@@ -173,7 +181,9 @@ function liveEvents(recheck: () => Promise<PlatformEvent[]>) {
     source.onerror = () => setOnline(false);
     source.onmessage = (message: MessageEvent<string>) => {
       const event = parseEvent(message.data);
-      if (event) emit(event);
+      if (!event) return;
+      received(event);
+      emit(event);
     };
   };
 
@@ -200,6 +210,8 @@ function parseEvent(data: string): PlatformEvent | null {
       case "doc-changed":
       case "doc-removed":
         return typeof event.path === "string" ? event : null;
+      case "doc-renamed":
+        return typeof event.from === "string" && typeof event.to === "string" ? event : null;
       case "files-changed":
         return event;
       default:

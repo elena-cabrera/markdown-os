@@ -1,11 +1,11 @@
-import type { EditorOptions, MarkdownEditor } from "@markdown-os/editor";
+import type { EditorOptions, MarkdownEditor, ThemeId } from "@markdown-os/editor";
 import { render } from "preact";
 import { Dialogs } from "./dialogs/dialog-store.ts";
 import type { Platform } from "./platform/types.ts";
 import { EditorSignals } from "./state/editor-signals.ts";
 import { LayoutStore } from "./state/layout.ts";
 import { StatusStore } from "./state/status.ts";
-import { ThemeStore } from "./state/theme.ts";
+import { ThemeStore, themeInfo } from "./state/theme.ts";
 import { Workspace } from "./state/workspace.ts";
 import { openLink } from "./ui/actions.ts";
 import { type App, AppContext } from "./ui/app-context.ts";
@@ -18,6 +18,7 @@ import { installLifecycle } from "./ui/lifecycle.ts";
 import { dialogPrompts } from "./ui/prompts.ts";
 import { Shell } from "./ui/Shell.tsx";
 import { installTooltips } from "./ui/tooltip.ts";
+import { reportUndoState } from "./ui/undo-state.ts";
 
 export interface StartOptions {
   platform: Platform;
@@ -57,6 +58,10 @@ export async function startApp({
     },
   });
   theme.onChange((id) => editor.setTheme(id));
+  const titleBar = (id: ThemeId) =>
+    platform.windowTheme?.(theme.picked ? themeInfo(id).dark : null);
+  if (theme.picked) titleBar(theme.current.value);
+  theme.onChange(titleBar);
 
   const workspace = new Workspace({
     platform,
@@ -89,6 +94,7 @@ export async function startApp({
   installShortcuts(app, signal);
   installDropImport(app, signal);
   installLifecycle(app, signal);
+  reportUndoState(app, signal);
   installTooltips(() => workspace.os.value, signal);
   followFullscreen(layout, signal);
 

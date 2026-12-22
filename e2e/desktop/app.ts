@@ -72,11 +72,22 @@ export class DesktopApp {
 
   /** Hides the window, as closing it does on macOS. */
   async hide(): Promise<void> {
+    await this.request({ hide: true });
+  }
+
+  /** Whether Edit › Undo and Redo are enabled (macOS menu bar). */
+  async undoMenu(): Promise<[boolean, boolean]> {
+    return JSON.parse(await this.request({ undoMenu: true })) as [boolean, boolean];
+  }
+
+  private async request(fields: Record<string, unknown>): Promise<string> {
     const id = ++this.nextId;
     const answer = new Promise<string>((resolve) => this.answers.set(id, resolve));
-    this.child.stdin.write(`${JSON.stringify({ id, hide: true })}\n`);
-    await answer;
+    this.child.stdin.write(`${JSON.stringify({ id, ...fields })}\n`);
+    const json = await Promise.race([answer, sleep(TIMEOUT_MS).then(() => null)]);
     this.answers.delete(id);
+    if (json === null) throw new Error(`No answer to: ${JSON.stringify(fields)}`);
+    return json;
   }
 
   /** Quits the way Cmd+Q does on macOS and the close button does on Windows. */

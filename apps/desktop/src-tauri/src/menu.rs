@@ -1,13 +1,34 @@
 //! The macOS menu bar, and the items of every menu. Windows has no menu bar: WebView2 handles the
 //! edit keys itself and the page handles Ctrl+O.
 
+use serde::Deserialize;
 use tauri::menu::MenuEvent;
 use tauri::{AppHandle, Manager};
 
 use crate::events::{MenuCommand, ShellEvent};
 use crate::shell::Shell;
 #[cfg(target_os = "macos")]
-pub use bar::app_menu;
+pub use bar::{EditItems, app_menu};
+
+/// Whether the page's Undo and Redo can act: in the editor's history, or in a focused text field.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct UndoState {
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// Enables Edit › Undo and Redo. Without a menu bar (Windows) there is nothing to update.
+pub fn set_undo_state(app: &AppHandle, state: UndoState) {
+    #[cfg(target_os = "macos")]
+    if let Some(edit) = app.try_state::<EditItems>() {
+        let _ = edit.undo.set_enabled(state.can_undo);
+        let _ = edit.redo.set_enabled(state.can_redo);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, state);
+}
 
 /// Menu bar and context-menu items.
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
@@ -40,6 +61,12 @@ mod bar {
     use crate::window::MAIN;
 
     pub const ZOOM_STEP: f64 = 1.1;
+
+    /// Edit › Undo and Redo, enabled by the page (`undo_state`).
+    pub struct EditItems {
+        pub undo: MenuItem<Wry>,
+        pub redo: MenuItem<Wry>,
+    }
     const ZOOM_RANGE: (f64, f64) = (0.5, 3.0);
 
     /// Undo and Redo go to the page, which hands them to the editor's history (or to a text field).
@@ -74,9 +101,12 @@ mod bar {
             .separator()
             .item(&PredefinedMenuItem::close_window(app, Some("Close"))?)
             .build()?;
+        // Nothing to undo until the page says otherwise.
+        let undo = MenuItem::with_id(app, "undo", "Undo", false, Some("CmdOrCtrl+Z"))?;
+        let redo = MenuItem::with_id(app, "redo", "Redo", false, Some("Shift+CmdOrCtrl+Z"))?;
         let edit = SubmenuBuilder::new(app, "Edit")
-            .item(&item("undo", "Undo", Some("CmdOrCtrl+Z"))?)
-            .item(&item("redo", "Redo", Some("Shift+CmdOrCtrl+Z"))?)
+            .item(&undo)
+            .item(&redo)
             .separator()
             .item(&PredefinedMenuItem::cut(app, None)?)
             .item(&PredefinedMenuItem::copy(app, None)?)
@@ -93,6 +123,7 @@ mod bar {
             .item(&PredefinedMenuItem::fullscreen(app, None)?)
             .build()?;
         let window = window_menu(app)?;
+        app.manage(EditItems { undo, redo });
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window])
     }
 

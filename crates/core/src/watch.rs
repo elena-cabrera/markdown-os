@@ -3,9 +3,12 @@
 //! Notifications are debounced together with a trailing edge. When they settle, the disk is
 //! compared with [`State`]: a document is reported as changed only when its content hash differs
 //! from the last revision the workspace read or wrote, so our own writes are never reported and
-//! atomic replaces by other programs (rename over the file) look like plain edits.
+//! atomic replaces by other programs (rename over the file) look like plain edits. A document
+//! renamed by another program to a name that differs only in case is reported as renamed: on a
+//! case-insensitive file system the old name still opens it, so nothing else would notice.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -47,7 +50,7 @@ type Notification = notify::Result<notify::Event>;
 
 pub(crate) fn start(
     root: PathBuf,
-    file: Option<String>,
+    single: bool,
     state: Arc<Mutex<State>>,
     on_event: impl Fn(WatchEvent) + Send + 'static,
 ) -> Result<Watch> {
@@ -55,12 +58,17 @@ pub(crate) fn start(
     let cannot_watch =
         |e: notify::Error| Error::new(ErrorCode::Io, format!("Cannot watch for changes: {e}"));
     let mut watcher = notify::recommended_watcher(sender).map_err(cannot_watch)?;
-    let mode = match file {
-        Some(_) => RecursiveMode::NonRecursive,
-        None => RecursiveMode::Recursive,
+    let mode = if single {
+        RecursiveMode::NonRecursive
+    } else {
+        RecursiveMode::Recursive
     };
     watcher.watch(&root, mode).map_err(cannot_watch)?;
-    let scope = Scope { root, file, state };
+    let scope = Scope {
+        root,
+        single,
+        state,
+    };
     let thread = thread::Builder::new()
         .name("markdown-os-watch".into())
         .spawn(move || run(&scope, &receiver, &on_event))
@@ -138,18 +146,23 @@ fn run(scope: &Scope, receiver: &Receiver<Notification>, on_event: &dyn Fn(Watch
 
 struct Scope {
     root: PathBuf,
-    file: Option<String>,
+    /// A single-file workspace: only its document (`State::file`) is looked at.
+    single: bool,
     state: Arc<Mutex<State>>,
 }
 
 impl Scope {
     /// Lists the files once, unless the workspace already did, so later events can be compared.
     fn seed(&self) {
-        if state::lock(&self.state).files.is_some() {
-            return;
-        }
-        let files: HashSet<String> = match &self.file {
-            Some(file) => HashSet::from([file.clone()]),
+        let file = {
+            let state = state::lock(&self.state);
+            if state.files.is_some() {
+                return;
+            }
+            state.file.as_ref().map(|file| file.as_str().to_owned())
+        };
+        let files: HashSet<String> = match file {
+            Some(file) => HashSet::from([file]),
             None => list_markdown(&self.root, "").into_iter().collect(),
         };
         state::lock(&self.state).files.get_or_insert(files);
@@ -158,27 +171,50 @@ impl Scope {
     fn reconcile(&self, paths: Vec<(PathBuf, bool)>) -> Vec<WatchEvent> {
         let mut state = state::lock(&self.state);
         let mut changes = Changes::default();
+        let mut names = Names::default();
         for (path, structural) in paths {
             let Some(rel) = self.relative(&path) else {
                 continue;
             };
             if is_markdown_name(&rel) {
-                if self.file.as_ref().is_none_or(|file| *file == rel) {
-                    self.check_doc(&mut state, &rel, &mut changes);
+                if self.concerns(&state, &rel) {
+                    let names = structural.then_some(&mut names);
+                    self.check_doc(&mut state, &rel, names, &mut changes);
                 }
-            } else if structural && self.file.is_none() {
-                self.check_folder(&mut state, &rel, &mut changes);
+            } else if structural && !self.single {
+                self.check_folder(&mut state, &rel, &mut names, &mut changes);
             }
         }
+        self.pair_case_renames(&mut state, &mut changes);
         changes.into_events()
     }
 
-    /// Compares one document with what the workspace knows about it.
-    fn check_doc(&self, state: &mut State, rel: &str, changes: &mut Changes) {
+    /// A single-file workspace looks at its document, under any case of its name.
+    fn concerns(&self, state: &State, rel: &str) -> bool {
+        !self.single
+            || state
+                .file
+                .as_ref()
+                .is_some_and(|file| same_ignoring_case(file.as_str(), rel))
+    }
+
+    /// Compares one document with what the workspace knows about it. With `names`, after a
+    /// rename, a name that now differs in case from the one on disk counts as gone.
+    fn check_doc(
+        &self,
+        state: &mut State,
+        rel: &str,
+        names: Option<&mut Names>,
+        changes: &mut Changes,
+    ) {
         let path = self.absolute(rel);
-        if path.is_file() && self.is_listed(rel, &path) {
-            if let Some(files) = state.files.as_mut() {
-                changes.files |= files.insert(rel.to_owned());
+        let renamed_case = names.is_some_and(|names| names.differs_in_case(&path));
+        if !renamed_case && path.is_file() && self.is_listed(rel, &path) {
+            if let Some(files) = state.files.as_mut()
+                && files.insert(rel.to_owned())
+            {
+                changes.files = true;
+                changes.added.push(rel.to_owned());
             }
             if let Some(known) = state.revisions.get_mut(rel) {
                 let current = read_capped(&path, rel).ok().map(|bytes| revision(&bytes));
@@ -194,8 +230,9 @@ impl Scope {
                 changes.files |= files.remove(rel);
             }
             if let Some(known) = state.revisions.get_mut(rel)
-                && known.take().is_some()
+                && let Some(previous) = known.take()
             {
+                changes.removed.push((changes.docs.len(), previous));
                 changes
                     .docs
                     .push(WatchEvent::DocRemoved { path: rel.into() });
@@ -203,8 +240,37 @@ impl Scope {
         }
     }
 
+    /// A removed document whose name appeared in another case in the same batch was renamed.
+    fn pair_case_renames(&self, state: &mut State, changes: &mut Changes) {
+        for (index, previous) in std::mem::take(&mut changes.removed) {
+            let WatchEvent::DocRemoved { path: from } = &changes.docs[index] else {
+                continue;
+            };
+            let Some(found) = changes
+                .added
+                .iter()
+                .position(|to| same_ignoring_case(from, to))
+            else {
+                continue;
+            };
+            let to = changes.added.swap_remove(found);
+            let from = from.clone();
+            state.rename(&from, &to);
+            let current = read_capped(&self.absolute(&to), &to)
+                .ok()
+                .map(|bytes| revision(&bytes));
+            if current.as_ref() != Some(&previous) {
+                changes
+                    .docs
+                    .push(WatchEvent::DocChanged { path: to.clone() });
+            }
+            state.revisions.insert(to.clone(), current);
+            changes.docs[index] = WatchEvent::DocRenamed { from, to };
+        }
+    }
+
     /// A folder appeared, disappeared or moved: compare the documents under it.
-    fn check_folder(&self, state: &mut State, rel: &str, changes: &mut Changes) {
+    fn check_folder(&self, state: &mut State, rel: &str, names: &mut Names, changes: &mut Changes) {
         let Some(files) = state.files.as_ref() else {
             return;
         };
@@ -230,7 +296,7 @@ impl Scope {
             .filter(|file| !files.contains(file))
             .collect();
         for rel in gone.iter().chain(&added) {
-            self.check_doc(state, rel, changes);
+            self.check_doc(state, rel, Some(&mut *names), changes);
         }
     }
 
@@ -276,6 +342,40 @@ impl Scope {
 struct Changes {
     docs: Vec<WatchEvent>,
     files: bool,
+    /// Index in `docs` of each `DocRemoved`, with the revision the document had.
+    removed: Vec<(usize, String)>,
+    /// Files that were not listed before.
+    added: Vec<String>,
+}
+
+/// The entries of the folders looked at in one batch, each folder read once.
+#[derive(Default)]
+struct Names(HashMap<PathBuf, HashSet<OsString>>);
+
+impl Names {
+    /// True when the folder of `path` has no entry with its exact name, only one that differs in
+    /// case: the file system ignores case, and the file was renamed.
+    fn differs_in_case(&mut self, path: &Path) -> bool {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return false;
+        };
+        let entries = self.0.entry(dir.to_path_buf()).or_insert_with(|| {
+            fs::read_dir(dir)
+                .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+                .unwrap_or_default()
+        });
+        if entries.contains(name) {
+            return false;
+        }
+        let name = name.to_string_lossy();
+        entries
+            .iter()
+            .any(|entry| same_ignoring_case(&entry.to_string_lossy(), &name))
+    }
+}
+
+fn same_ignoring_case(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
 
 impl Changes {

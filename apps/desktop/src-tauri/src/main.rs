@@ -13,13 +13,19 @@ mod events;
 mod images;
 mod ipc_body;
 mod launch;
+#[cfg(target_os = "macos")]
+mod launch_files;
 mod lifecycle;
 mod menu;
 mod pdf;
 mod session;
+#[cfg(windows)]
+mod session_end;
 mod shell;
 #[cfg(target_os = "macos")]
 mod single_instance;
+#[cfg(windows)]
+mod webview2;
 mod window;
 
 use tauri::{AppHandle, Manager, RunEvent};
@@ -74,6 +80,11 @@ fn start(app: &AppHandle, prewarm: Option<Prewarm>) -> tauri::Result<()> {
     {
         app.set_menu(menu::app_menu(app)?)?;
         lifecycle::macos::intercept_terminate(app);
+    }
+    #[cfg(windows)]
+    if !webview2::installed() {
+        dialogs::launch_failed(webview2::MISSING);
+        std::process::exit(1);
     }
     let boot = app.state::<Shell>().start(prewarm);
     window::create(app, boot)?;

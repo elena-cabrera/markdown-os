@@ -5,6 +5,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import type { Os, PlatformEvent } from "../types.ts";
 import { call } from "./ipc.ts";
+import { isTextField } from "./undo-state.ts";
 
 type Listener = (event: PlatformEvent) => void;
 
@@ -56,8 +57,7 @@ export function isOpenShortcut(event: KeyboardEvent): boolean {
 /** Edit › Undo while typing in a text field (find, rename) undoes there, not in the document. */
 function runInTextField(command: string): boolean {
   if (command !== "undo" && command !== "redo") return false;
-  const active = document.activeElement;
-  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return false;
+  if (!isTextField(document.activeElement)) return false;
   document.execCommand(command);
   return true;
 }

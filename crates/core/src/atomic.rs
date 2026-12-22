@@ -65,10 +65,17 @@ fn read_only(label: &str) -> Error {
     Error::new(ErrorCode::Io, format!("{label} is read-only."))
 }
 
+/// Characters of the document's name kept in the temporary name, which must stay within the
+/// 255 that a name may have.
+const TEMP_NAME_CHARS: usize = 100;
+
 fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
-    let name = target
+    let name: String = target
         .file_name()
-        .map_or_else(Default::default, |name| name.to_string_lossy());
+        .map_or_else(Default::default, |name| name.to_string_lossy())
+        .chars()
+        .take(TEMP_NAME_CHARS)
+        .collect();
     loop {
         let suffix = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let temp = target.with_file_name(format!(".{name}.{}-{suffix}.tmp", std::process::id()));
@@ -80,19 +87,27 @@ fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
     }
 }
 
-/// Antivirus and indexers on Windows briefly hold files open, which makes a rename fail.
+/// Antivirus, indexers and sync clients on Windows briefly hold the new file or the document
+/// open, which makes a rename fail for about as long as a scan takes.
 #[cfg(windows)]
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    let mut attempts = 0;
+    const ATTEMPTS: u32 = 20;
+    let mut attempt = 0;
     loop {
         match fs::rename(from, to) {
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied && attempts < 10 => {
-                attempts += 1;
-                std::thread::sleep(std::time::Duration::from_millis(20));
+            Err(error) if is_held_open(&error) && attempt < ATTEMPTS => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(10 * u64::from(attempt)));
             }
             result => return result,
         }
     }
+}
+
+/// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`.
+#[cfg(any(windows, test))]
+fn is_held_open(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
 #[cfg(not(windows))]
@@ -108,4 +123,25 @@ fn sync_parent(target: &Path) {
     }
     #[cfg(not(unix))]
     let _ = target;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_still_gets_a_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join(format!("{}.md", "n".repeat(240)));
+        replace(&target, "long.md", b"text", || Ok(())).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"text");
+    }
+
+    #[test]
+    fn files_held_open_by_another_program_are_waited_for() {
+        for code in [5, 32, 33] {
+            assert!(is_held_open(&io::Error::from_raw_os_error(code)));
+        }
+        assert!(!is_held_open(&io::Error::from_raw_os_error(2)));
+    }
 }

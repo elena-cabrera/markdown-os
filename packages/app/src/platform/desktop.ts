@@ -8,6 +8,7 @@ import { shellEvents } from "./desktop/events.ts";
 import { imageUrl } from "./desktop/images.ts";
 import { call, frame, unframeDoc } from "./desktop/ipc.ts";
 import { blockReloadKeys } from "./desktop/reload-keys.ts";
+import { undoTracker } from "./desktop/undo-state.ts";
 import { checkForUpdate } from "./desktop/updates.ts";
 import type { Boot, Platform } from "./types.ts";
 
@@ -20,7 +21,9 @@ interface WebView2 {
 
 export default async function createPlatform(): Promise<Platform> {
   const boot = window.__MDOS_BOOT__ ?? (await call<Boot>("boot"));
-  installContextMenu();
+  // Only the macOS menu bar shows Undo; the context menu asks when it opens.
+  const undo = undoTracker(boot.os === "macos" ? undefined : () => {});
+  installContextMenu(undo.editor);
   blockReloadKeys();
   const events = shellEvents(boot.os);
   return {
@@ -55,10 +58,12 @@ export default async function createPlatform(): Promise<Platform> {
     openDropped: (file) => {
       const webview = (window as { chrome?: { webview?: WebView2 } }).chrome?.webview;
       if (webview) webview.postMessageWithAdditionalObjects(DROPPED_MESSAGE, [file]);
-      else void call("open_dropped", { name: file.name });
+      else void call("open_dropped", { name: file.name }).catch(() => {});
     },
     checkForUpdate: () => checkForUpdate(boot.appVersion),
     ready: () => void call("ready"),
+    windowTheme: (dark) => void call("window_theme", { dark }).catch(() => {}),
+    undoState: undo.editorChanged,
     finishClose: (quit) => void call("finish_close", { quit }),
   };
 }

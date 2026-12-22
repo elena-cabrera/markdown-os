@@ -10,7 +10,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -48,6 +50,28 @@ async function fileBecomes(file: string, expected: string | ((text: string) => b
   while (!done(read()) && Date.now() < deadline) await sleep(100);
   if (typeof expected === "string") assert.equal(readFileSync(file, "utf8"), expected);
   else assert.ok(done(read()), `${file} is not complete`);
+}
+
+const LSREGISTER =
+  "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+/** The binary in an app bundle of its own identifier, for Launch Services to start. */
+function appBundle(): string {
+  const bundle = path.join(dir, `E2E-${Math.random().toString(36).slice(2)}.app`);
+  mkdirSync(path.join(bundle, "Contents", "MacOS"), { recursive: true });
+  copyFileSync(binary, path.join(bundle, "Contents", "MacOS", "markdown-os-e2e"));
+  writeFileSync(
+    path.join(bundle, "Contents", "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>markdown-os-e2e</string>
+<key>CFBundleIdentifier</key><string>com.markdownos.desktop.e2e</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+`,
+  );
+  return bundle;
 }
 
 async function launch(target: string, env: Record<string, string> = {}): Promise<DesktopApp> {
@@ -114,6 +138,47 @@ describe("desktop app", () => {
     await desktop.waitFor(`document.querySelectorAll("[role=treeitem]").length >= 2`);
   });
 
+  it("hands a file opened with open -n to the running window", {
+    skip: process.platform !== "darwin",
+  }, async () => {
+    const root = workspace();
+    const desktop = await launch(path.join(root, "note.md"));
+    const bundle = appBundle();
+    try {
+      const opened = spawnSync("open", ["-n", "-a", bundle, path.join(root, "sub", "other.md")]);
+      assert.equal(opened.status, 0, opened.stderr.toString());
+      await desktop.waitFor(`document.title === "other.md"`);
+    } finally {
+      spawnSync(LSREGISTER, ["-u", bundle]);
+    }
+  });
+
+  for (const [name, seconds] of [
+    ["never answers", 30],
+    ["quits meanwhile", 1.5],
+  ] as const) {
+    it(`starts when the app holding the lock ${name}`, {
+      skip: process.platform !== "darwin",
+    }, async () => {
+      // Not in the temporary folder: a socket's path has at most 104 bytes.
+      const home = mkdtempSync("/tmp/mdos-");
+      const caches = path.join(home, "Library", "Caches", "com.markdownos.desktop.e2e");
+      mkdirSync(caches, { recursive: true });
+      const lock = path.join(caches, "instance.lock");
+      const holder = spawn("lockf", ["-k", lock, "sleep", String(seconds)]);
+      try {
+        await sleep(300);
+        // No file in the arguments: the launch first looks for files from Launch Services.
+        app = await DesktopApp.launch(binary, [], { HOME: home });
+      } finally {
+        await app?.quit();
+        app = null;
+        holder.kill();
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+  }
+
   it("sends launches that start at the same moment to the running window, in turn", async () => {
     const root = workspace();
     const desktop = await launch(path.join(root, "note.md"));
@@ -157,6 +222,40 @@ describe("desktop app", () => {
     assert.equal(await desktop.eval("window.cspEval"), "blocked");
     assert.equal(await desktop.eval("window.cspInline"), "blocked");
     assert.equal(await desktop.eval("typeof window.__TAURI__"), "undefined");
+  });
+
+  it("follows a case-only rename by another program, and saves under the new name", async () => {
+    const root = workspace();
+    const desktop = await launch(path.join(root, "note.md"));
+    renameSync(path.join(root, "note.md"), path.join(root, "Note.md"));
+    await desktop.waitFor(`document.title === "Note.md"`);
+    assert.ok(await desktop.eval(typeAfter("First paragraph.", " Renamed")));
+    const file = path.join(root, "Note.md");
+    await fileBecomes(file, NOTE.replace("First paragraph.", "First paragraph. Renamed"));
+    assert.ok(readdirSync(root).includes("Note.md"));
+    assert.ok(!readdirSync(root).includes("note.md"));
+  });
+
+  it("enables Edit › Undo and Redo only when they can act", {
+    skip: process.platform !== "darwin",
+  }, async () => {
+    const desktop = await launch(path.join(workspace(), "note.md"));
+    const undoKey = (shift: boolean) =>
+      `document.querySelector(".ProseMirror").dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`;
+    const menuBecomes = async (expected: [boolean, boolean]) => {
+      const deadline = Date.now() + 5000;
+      while (JSON.stringify(await desktop.undoMenu()) !== JSON.stringify(expected)) {
+        if (Date.now() > deadline) assert.deepEqual(await desktop.undoMenu(), expected);
+        await sleep(50);
+      }
+    };
+    await menuBecomes([false, false]);
+    assert.ok(await desktop.eval(typeAfter("First paragraph.", " Typed")));
+    await menuBecomes([true, false]);
+    await desktop.eval(undoKey(false));
+    await menuBecomes([false, true]);
+    await desktop.eval(undoKey(true));
+    await menuBecomes([true, false]);
   });
 
   it("reloads a document changed on disk by another program", async () => {

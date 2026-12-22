@@ -6,7 +6,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use markdown_os_core::Boot;
 use tauri::webview::Color;
-use tauri::{AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, Theme, Url, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::boot_script;
 use crate::shell::Shell;
@@ -31,7 +34,11 @@ pub fn create(app: &AppHandle, boot: Boot) -> tauri::Result<WebviewWindow> {
         .initialization_script(boot_script::script(boot))
         .build()?;
     #[cfg(windows)]
-    crate::dropped::listen(&window);
+    {
+        crate::dropped::listen(&window);
+        crate::session_end::listen(&window);
+    }
+    fit_to_screen(&window);
     let dark = window.theme().is_ok_and(|theme| theme == Theme::Dark);
     let _ = window.set_background_color(Some(background(dark)));
     // A hidden WKWebView does not render, so the page could never report a painted frame.
@@ -81,6 +88,54 @@ pub fn reveal(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
+/// 1400×900 does not fit every screen: a 1366×768 laptop, or 1920×1080 at 150 % scaling. A window
+/// that would reach past the work area is made to fit it, and centred there.
+fn fit_to_screen(window: &WebviewWindow) {
+    let (Ok(Some(monitor)), Ok(inner), Ok(outer)) = (
+        window.current_monitor(),
+        window.inner_size(),
+        window.outer_size(),
+    ) else {
+        return;
+    };
+    if let Some((position, size)) = fitted(inner, outer, *monitor.work_area()) {
+        let _ = window.set_size(size);
+        let _ = window.set_position(position);
+    }
+}
+
+/// The inner size and outer position that fit a window of `inner` and `outer` size in `area`,
+/// or None when it fits already.
+fn fitted(
+    inner: PhysicalSize<u32>,
+    outer: PhysicalSize<u32>,
+    area: PhysicalRect<i32, u32>,
+) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+    if outer.width <= area.size.width && outer.height <= area.size.height {
+        return None;
+    }
+    let frame_width = outer.width.saturating_sub(inner.width);
+    let frame_height = outer.height.saturating_sub(inner.height);
+    let width = outer.width.min(area.size.width);
+    let height = outer.height.min(area.size.height);
+    let offset = |free: u32| i32::try_from(free / 2).unwrap_or(0);
+    let position = PhysicalPosition::new(
+        area.position.x + offset(area.size.width - width),
+        area.position.y + offset(area.size.height - height),
+    );
+    let size = PhysicalSize::new(
+        width.saturating_sub(frame_width),
+        height.saturating_sub(frame_height),
+    );
+    Some((position, size))
+}
+
+/// The title bar follows the theme the user chose; None follows the system again.
+pub fn set_theme(window: &WebviewWindow, dark: Option<bool>) {
+    let theme = dark.map(|dark| if dark { Theme::Dark } else { Theme::Light });
+    let _ = window.set_theme(theme);
+}
+
 /// The page itself, never a URL it might navigate to (a dropped file, a link).
 fn is_app_url(url: &Url) -> bool {
     match url.scheme() {
@@ -117,5 +172,43 @@ mod macos {
                 ns_window.setAlphaValue(if transparent { 0.0 } else { 1.0 });
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> PhysicalRect<i32, u32> {
+        PhysicalRect {
+            position: PhysicalPosition::new(x, y),
+            size: PhysicalSize::new(width, height),
+        }
+    }
+
+    #[test]
+    fn a_window_that_fits_is_left_alone() {
+        let inner = PhysicalSize::new(1400, 900);
+        let outer = PhysicalSize::new(1416, 939);
+        assert_eq!(fitted(inner, outer, rect(0, 0, 2560, 1400)), None);
+    }
+
+    #[test]
+    fn a_window_larger_than_the_work_area_is_shrunk_and_centred() {
+        // 1400×900 at 150 % on 1920×1080, above a 48 px taskbar.
+        let inner = PhysicalSize::new(2100, 1350);
+        let outer = PhysicalSize::new(2116, 1389);
+        let (position, size) = fitted(inner, outer, rect(0, 0, 1920, 1032)).unwrap();
+        assert_eq!(size, PhysicalSize::new(1904, 993));
+        assert_eq!(position, PhysicalPosition::new(0, 0));
+        // Only too tall, on a second monitor to the right.
+        let (position, size) = fitted(
+            PhysicalSize::new(1400, 900),
+            PhysicalSize::new(1400, 928),
+            rect(1920, 25, 1440, 875),
+        )
+        .unwrap();
+        assert_eq!(size, PhysicalSize::new(1400, 847));
+        assert_eq!(position, PhysicalPosition::new(1940, 25));
     }
 }

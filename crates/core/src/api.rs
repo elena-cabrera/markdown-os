@@ -75,6 +75,8 @@ pub enum WatchEvent {
     DocChanged { path: String },
     /// A document the app has read or written is gone.
     DocRemoved { path: String },
+    /// Another program changed the case of a document's name (`Notes.md` to `notes.md`).
+    DocRenamed { from: String, to: String },
     /// Markdown files were added, removed or renamed.
     FilesChanged,
 }

@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::error::{Error, ErrorCode, Result};
+use crate::path::RelPath;
 
 pub const MAX_DOC_BYTES: usize = 64 * 1024 * 1024;
 
@@ -19,6 +20,8 @@ pub(crate) struct State {
     pub revisions: HashMap<String, Option<String>>,
     /// Markdown files on disk as of the last listing, kept current by our changes and the watcher.
     pub files: Option<HashSet<String>>,
+    /// The document of a single-file workspace.
+    pub file: Option<RelPath>,
 }
 
 impl State {
@@ -52,6 +55,11 @@ impl State {
                 files.remove(&old);
                 files.insert(new);
             }
+        }
+        if self.file.as_ref().is_some_and(|file| file.as_str() == from)
+            && let Ok(file) = RelPath::parse(to)
+        {
+            self.file = Some(file);
         }
     }
 }

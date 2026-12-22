@@ -43,15 +43,28 @@ describe("Saver", () => {
     expect(t.state.writes).toBe(1);
   });
 
-  it("writes after 2 s even while the user keeps typing", async () => {
+  it("writes after 1 s even while the user keeps typing", async () => {
     const t = target();
     const saver = new Saver(t);
-    for (let elapsed = 0; elapsed < 2000; elapsed += 200) {
+    for (let elapsed = 0; elapsed < 1000; elapsed += 100) {
       t.edit();
       saver.edited();
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(100);
     }
     expect(t.state.writes).toBe(1);
+  });
+
+  it("sets no timer per keystroke", async () => {
+    const t = target();
+    const saver = new Saver(t);
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    for (let key = 0; key < 50; key++) {
+      t.edit();
+      saver.edited();
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    expect(timers.mock.calls.length).toBeLessThanOrEqual(5);
+    timers.mockRestore();
   });
 
   it("never has two writes in flight and saves edits made during a write", async () => {

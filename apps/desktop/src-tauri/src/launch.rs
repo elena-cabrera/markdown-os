@@ -51,10 +51,14 @@ pub fn target_from_args(args: impl IntoIterator<Item = OsString>, cwd: &Path) ->
         .find(|path| is_openable(path))
 }
 
+/// Judged by the file's real name, as `Workspace::open` does: a Windows short name
+/// (`NOTES~1.MAR` for `notes.markdown`) or a symlink has another extension.
 fn is_openable(path: &Path) -> bool {
     match fs::metadata(path) {
         Ok(metadata) if metadata.is_dir() => true,
-        Ok(metadata) if metadata.is_file() => is_markdown(path),
+        Ok(metadata) if metadata.is_file() => {
+            fs::canonicalize(path).is_ok_and(|real| is_markdown(&real))
+        }
         _ => false,
     }
 }
@@ -123,6 +127,19 @@ mod tests {
         );
         assert_eq!(found(&["folder", "a.MD"]), Some(dir.path().join("folder")));
         assert_eq!(found(&["-psn_0_123", "--flag", "notes.txt"]), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_is_judged_by_its_real_name() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("notes.txt"), "").unwrap();
+        fs::write(dir.path().join("real.markdown"), "").unwrap();
+        std::os::unix::fs::symlink("notes.txt", dir.path().join("link.md")).unwrap();
+        std::os::unix::fs::symlink("real.markdown", dir.path().join("short.mar")).unwrap();
+        let found = |name: &str| target_from_args(args(&[name]), dir.path());
+        assert_eq!(found("link.md"), None);
+        assert_eq!(found("short.mar"), Some(dir.path().join("short.mar")));
     }
 
     #[test]

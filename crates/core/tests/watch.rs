@@ -258,3 +258,66 @@ fn a_file_workspace_watches_only_its_document() {
     fs::rename(watched.path(".one.md.tmp"), watched.path("one.md")).unwrap();
     assert_eq!(watched.expect(&[changed("one.md")]), [changed("one.md")]);
 }
+
+fn renamed(from: &str, to: &str) -> WatchEvent {
+    WatchEvent::DocRenamed {
+        from: from.into(),
+        to: to.into(),
+    }
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn a_case_only_rename_by_another_program_is_a_rename() {
+    let watched = Watched::folder(&[("Notes.md", "n")]);
+    watched.workspace.read("Notes.md").unwrap();
+    fs::rename(watched.path("Notes.md"), watched.path("notes.md")).unwrap();
+    let events = watched.expect(&[renamed("Notes.md", "notes.md")]);
+    assert_eq!(
+        events,
+        [renamed("Notes.md", "notes.md"), WatchEvent::FilesChanged]
+    );
+    watched.workspace.write("notes.md", "n2", None).unwrap();
+    assert_eq!(names(watched.dir.path()), ["notes.md"]);
+    assert_eq!(watched.quiet(), []);
+}
+
+#[test]
+fn a_file_workspace_follows_a_case_only_rename_of_its_document() {
+    let dir = tempfile::tempdir().unwrap();
+    write(&dir.path().join("Notes.md"), "n");
+    let workspace = Workspace::open(&dir.path().join("Notes.md")).unwrap();
+    let watched = Watched::start(dir, workspace);
+    watched.workspace.read("Notes.md").unwrap();
+    fs::rename(watched.path("Notes.md"), watched.path("notes.md")).unwrap();
+    watched.expect(&[renamed("Notes.md", "notes.md")]);
+    assert_eq!(watched.workspace.info().file.as_deref(), Some("notes.md"));
+    assert!(
+        watched
+            .workspace
+            .info()
+            .location
+            .unwrap()
+            .ends_with("notes.md")
+    );
+    watched.workspace.write("notes.md", "n2", None).unwrap();
+    assert_eq!(names(watched.dir.path()), ["notes.md"]);
+    assert_eq!(fs::read_to_string(watched.path("notes.md")).unwrap(), "n2");
+}
+
+#[test]
+fn a_case_only_rename_with_new_content_is_also_a_change() {
+    let watched = Watched::folder(&[("Notes.md", "n")]);
+    watched.workspace.read("Notes.md").unwrap();
+    write(&watched.path(".tmp"), "edited");
+    fs::remove_file(watched.path("Notes.md")).unwrap();
+    fs::rename(watched.path(".tmp"), watched.path("notes.md")).unwrap();
+    let events = watched.expect(&[renamed("Notes.md", "notes.md"), changed("notes.md")]);
+    assert!(!events.contains(&removed("Notes.md")), "{events:?}");
+}

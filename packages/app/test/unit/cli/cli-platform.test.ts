@@ -276,6 +276,27 @@ describe("live events", () => {
     );
   });
 
+  it("follow a case-only rename made by another program", async () => {
+    server((url) => {
+      if (url === "/api/files") return json(200, ["notes.md"]);
+      return json(200, { path: "Notes.md", text: "", revision: "r" });
+    });
+    const platform = await createPlatform();
+    const events: PlatformEvent[] = [];
+    platform.subscribe((event) => events.push(event));
+    const source = stream();
+    source.onopen?.();
+    await platform.readDoc("Notes.md");
+    const renamed = { type: "doc-renamed", from: "Notes.md", to: "notes.md" };
+    source.onmessage?.({ data: JSON.stringify(renamed) });
+    expect(events).toEqual([renamed]);
+    source.onerror?.();
+    source.onopen?.();
+    await vi.waitFor(() => expect(events).toContainEqual({ type: "files-changed" }));
+    expect(events).toContainEqual({ type: "doc-changed", path: "notes.md" });
+    expect(events).not.toContainEqual({ type: "doc-removed", path: "Notes.md" });
+  });
+
   it("include the document of the boot payload in the re-check", async () => {
     vi.stubGlobal("window", {
       __MDOS_BOOT__: { ...folderBoot, doc: { path: "a.md", text: "", revision: "r" } },

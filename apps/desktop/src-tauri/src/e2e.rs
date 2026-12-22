@@ -3,6 +3,7 @@
 //! - `{"id":1,"eval":"<expression>"}` evaluates in the page; the result is its JSON value.
 //! - `{"id":2,"quit":true}` quits the way Cmd+Q (macOS) or the close button (Windows) does.
 //! - `{"id":3,"hide":true}` hides the window, as closing it does on macOS.
+//! - `{"id":4,"undoMenu":true}` answers whether Edit › Undo and Redo are enabled (macOS).
 
 use std::io::{BufRead, Write};
 use std::thread;
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Manager};
 use crate::window::MAIN;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Request {
     id: u64,
     eval: Option<String>,
@@ -20,6 +22,8 @@ struct Request {
     quit: bool,
     #[serde(default)]
     hide: bool,
+    #[serde(default)]
+    undo_menu: bool,
 }
 
 pub fn listen(app: AppHandle) {
@@ -36,6 +40,8 @@ pub fn listen(app: AppHandle) {
             if request.quit {
                 quit(&app);
                 reply(id, "true");
+            } else if request.undo_menu {
+                reply(id, &undo_menu(&app));
             } else if request.hide {
                 reply(id, &window.hide().is_ok().to_string());
             } else if let Some(js) = request.eval {
@@ -46,6 +52,17 @@ pub fn listen(app: AppHandle) {
             }
         }
     });
+}
+
+/// `[undo, redo]`, each enabled or not; null without a menu bar.
+fn undo_menu(app: &AppHandle) -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(edit) = app.try_state::<crate::menu::EditItems>() {
+        let enabled = |item: &tauri::menu::MenuItem<tauri::Wry>| item.is_enabled().unwrap_or(false);
+        return format!("[{},{}]", enabled(&edit.undo), enabled(&edit.redo));
+    }
+    let _ = app;
+    "null".to_owned()
 }
 
 fn reply(id: u64, result: &str) {

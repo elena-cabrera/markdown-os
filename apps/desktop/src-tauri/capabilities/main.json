@@ -22,6 +22,8 @@
     "allow-finish-close",
     "allow-export-pdf",
     "allow-context-menu",
+    "allow-undo-state",
+    "allow-window-theme",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }]

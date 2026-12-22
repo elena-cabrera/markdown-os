@@ -11,9 +11,16 @@ use tauri::ipc::Channel;
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ShellEvent {
-    OpenPath { path: String },
-    Menu { command: MenuCommand },
+    OpenPath {
+        path: String,
+    },
+    Menu {
+        command: MenuCommand,
+    },
     CloseRequested,
+    /// Windows is logging off or shutting down; it ends the process without a close request.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    SaveNow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
