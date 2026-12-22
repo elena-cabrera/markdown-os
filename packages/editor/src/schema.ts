@@ -33,7 +33,10 @@ function cellSpec(tag: "td" | "th", role: "cell" | "header_cell"): NodeSpec {
     tableRole: role,
     isolating: true,
     parseDOM: [
-      { tag, getAttrs: (dom) => ({ align: ((dom as HTMLElement).style.textAlign || null) as CellAlign }) },
+      {
+        tag,
+        getAttrs: (dom) => ({ align: ((dom as HTMLElement).style.textAlign || null) as CellAlign }),
+      },
     ],
     toDOM: (node) => cellDom(tag, node.attrs),
   };
@@ -150,7 +153,12 @@ export const schema = new Schema({
     mermaid: {
       group: "block",
       atom: true,
-      attrs: { sid, code: { default: "" }, info: { default: "mermaid" }, fence: { default: "```" } },
+      attrs: {
+        sid,
+        code: { default: "" },
+        info: { default: "mermaid" },
+        fence: { default: "```" },
+      },
       toDOM: (node) => ["pre", { class: "md-mermaid" }, node.attrs.code],
       parseDOM: [
         {
@@ -191,8 +199,16 @@ export const schema = new Schema({
     source_block: {
       group: "block",
       atom: true,
-      attrs: { sid, source: { default: "" }, kind: { default: "linkdef" as "linkdef" | "footnote" } },
-      toDOM: (node) => ["pre", { class: "md-source", "data-kind": node.attrs.kind }, node.attrs.source],
+      attrs: {
+        sid,
+        source: { default: "" },
+        kind: { default: "linkdef" as "linkdef" | "footnote" },
+      },
+      toDOM: (node) => [
+        "pre",
+        { class: "md-source", "data-kind": node.attrs.kind },
+        node.attrs.source,
+      ],
       parseDOM: [
         {
           tag: "pre.md-source",
@@ -254,12 +270,17 @@ export const schema = new Schema({
         width: { default: null as string | null },
         height: { default: null as string | null },
         html: { default: null as string | null },
-        /** Reference label for `![alt][label]`, else null. */
+        /** `ref` for `![alt][label]`, `![alt][]` and `![alt]`; see the link mark for `ref`. */
+        kind: { default: "inline" as "inline" | "ref" },
+        /** Reference label for `![alt][label]`, `""` for `![alt][]`, null otherwise. */
         ref: { default: null as string | null },
       },
       toDOM: (node) => {
         const { src, alt, title, width, height } = node.attrs;
-        return ["img", { src, alt, ...(title && { title }), ...(width && { width }), ...(height && { height }) }];
+        return [
+          "img",
+          { src, alt, ...(title && { title }), ...(width && { width }), ...(height && { height }) },
+        ];
       },
       parseDOM: [
         {
@@ -311,7 +332,11 @@ export const schema = new Schema({
       inline: true,
       atom: true,
       attrs: { label: { default: "" } },
-      toDOM: (node) => ["sup", { class: "md-footnote-ref", "data-label": node.attrs.label }, node.attrs.label],
+      toDOM: (node) => [
+        "sup",
+        { class: "md-footnote-ref", "data-label": node.attrs.label },
+        node.attrs.label,
+      ],
       parseDOM: [
         {
           tag: "sup.md-footnote-ref",
@@ -323,6 +348,7 @@ export const schema = new Schema({
   marks: {
     /**
      * kind: `inline` [t](u), `ref` [t][label], `autolink` <u>, `bare` a linkified URL.
+     * For `ref`, `ref` is the label of `[t][label]`, `""` for `[t][]` and null for `[t]`.
      */
     link: {
       attrs: {
@@ -343,7 +369,11 @@ export const schema = new Schema({
       ],
       toDOM: (mark) => [
         "a",
-        { href: mark.attrs.href, ...(mark.attrs.title && { title: mark.attrs.title }), rel: "noopener noreferrer" },
+        {
+          href: mark.attrs.href,
+          ...(mark.attrs.title && { title: mark.attrs.title }),
+          rel: "noopener noreferrer",
+        },
         0,
       ],
     },
@@ -372,8 +402,12 @@ export const schema = new Schema({
       excludes: "",
       toDOM: (mark) => [mark.attrs.tag, 0],
     },
+    /**
+     * Emphasis may wrap code (`**\`x\`**`), so code does not exclude it. `markup` is the span as
+     * written (backticks and padding included), "" for new code.
+     */
     code: {
-      excludes: "em strong strike html_tag",
+      attrs: { markup: { default: "" } },
       parseDOM: [{ tag: "code" }],
       toDOM: () => ["code", 0],
     },
@@ -391,6 +425,25 @@ export type MdSchema = typeof schema;
 
 /** Tags kept as the `html_tag` mark. Everything else becomes `html_inline` / `html_block`. */
 export const INLINE_HTML_TAGS = new Set([
-  "abbr", "b", "big", "cite", "del", "dfn", "em", "i", "ins", "kbd", "mark", "q", "s", "samp",
-  "small", "span", "strong", "sub", "sup", "u", "var",
+  "abbr",
+  "b",
+  "big",
+  "cite",
+  "del",
+  "dfn",
+  "em",
+  "i",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "u",
+  "var",
 ]);

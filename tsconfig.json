@@ -19,6 +19,14 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages/*/src", "packages/*/test", "packages/*/*.ts", "apps/site", "e2e", "bench", "*.ts"],
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "packages/*/*.ts",
+    "apps/site",
+    "e2e",
+    "bench",
+    "*.ts"
+  ],
   "exclude": ["**/node_modules", "**/dist"]
 }

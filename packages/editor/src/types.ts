@@ -106,7 +106,10 @@ export interface MarkdownEditor {
   readonly session: DocSession | null;
   /** Markdown for a session. Incremental: cost is proportional to what changed. */
   markdown(session: DocSession): string;
-  /** Replace the content with `text` from disk, touching only the blocks that differ. */
+  /**
+   * Replace the content with `text` from disk, touching only the blocks that differ. Does not
+   * emit `change`: the session now matches the disk.
+   */
   applyExternal(session: DocSession, text: string): void;
   run(command: EditorCommand): void;
   headings(): HeadingInfo[];

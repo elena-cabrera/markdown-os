@@ -1,0 +1,195 @@
+/* Focus mode: fullscreen document with a compact outline at the left. */
+.focus-mode .sidebar,
+.focus-mode .top-bar,
+.focus-mode .tabs-bar,
+.focus-mode .update-banner {
+  /* biome-ignore lint/complexity/noImportantStyles: focus mode hides chrome whatever its layout rules */
+  display: none !important;
+}
+
+.focus-mode .container {
+  padding: 0;
+  gap: 0;
+}
+
+.focus-mode .main {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.focus-mode.focus-fallback .container {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+}
+
+.focus-toc {
+  position: absolute;
+  left: 24px;
+  top: 28px;
+  z-index: 5;
+  width: 180px;
+  max-height: calc(100% - 56px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.focus-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.focus-toc ul ul {
+  padding-left: 12px;
+}
+
+.focus-toc li {
+  margin: 0 0 6px;
+}
+
+.focus-toc a {
+  display: block;
+  color: color-mix(in srgb, var(--text-muted) 82%, transparent);
+  font-size: 12px;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.focus-toc a[aria-current="location"] {
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-weight: 500;
+}
+
+@media (max-width: 1240px) {
+  .focus-toc {
+    display: none;
+  }
+}
+
+/* Narrow windows: the sidebar stacks above the document. */
+@media (max-width: 980px) {
+  .container {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 30vh;
+  }
+
+  .current-path {
+    display: none;
+  }
+
+  .top-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tab {
+    max-width: 180px;
+  }
+
+  .toolbar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+    transform: none;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+
+  .tool-submenu {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+  }
+
+  .find-bar {
+    top: 10px;
+    right: 12px;
+  }
+
+  .find-bar input {
+    width: 150px;
+  }
+
+  .modal-actions {
+    flex-direction: column;
+  }
+}
+
+/* Phones: the sidebar is a drawer over the document. */
+@media (max-width: 600px) {
+  .container {
+    padding: 0;
+    gap: 0;
+  }
+
+  .main {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .sidebar,
+  .sidebar-collapsed .sidebar {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 900;
+    width: min(320px, 86vw);
+    max-height: none;
+    border-radius: 0 10px 10px 0;
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+    visibility: hidden;
+  }
+
+  .drawer-open .sidebar {
+    transform: none;
+    visibility: visible;
+  }
+
+  .drawer-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 899;
+    background: var(--modal-overlay);
+    animation: appear 0.2s ease;
+  }
+
+  .top-bar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .top-bar-left,
+  .top-bar-right {
+    gap: 6px;
+  }
+
+  .text-btn .label {
+    display: none;
+  }
+
+  .editor-scroll {
+    padding: 16px;
+  }
+
+  .find-bar {
+    left: 8px;
+    right: 8px;
+  }
+
+  .find-bar input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}

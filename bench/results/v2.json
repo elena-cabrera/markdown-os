@@ -1,0 +1,236 @@
+{
+  "meta": {
+    "sources": [
+      {
+        "tool": "web-bench.mjs",
+        "label": "v2-rust-cli-prosemirror",
+        "date": "2026-12-22T13:20:24.216Z",
+        "params": {
+          "N_LOADS": 7,
+          "N_OPENS": 5,
+          "N_TYPING": 3,
+          "N_KEYS": 40,
+          "KEY_INTERVAL": 100,
+          "N_SCROLL": 3,
+          "fixtures": ["doc-10k.md", "doc-100k.md"]
+        }
+      },
+      {
+        "tool": "web-bench.mjs",
+        "label": "v2-rust-cli-prosemirror",
+        "date": "2026-12-22T13:22:54.629Z",
+        "params": {
+          "N_LOADS": 7,
+          "N_OPENS": 3,
+          "N_TYPING": 2,
+          "N_KEYS": 15,
+          "KEY_INTERVAL": 100,
+          "N_SCROLL": 2,
+          "fixtures": ["doc-1m.md"]
+        }
+      },
+      {
+        "tool": "web-bench.mjs",
+        "label": "v2-rust-cli-prosemirror",
+        "date": "2026-12-22T13:24:21.667Z",
+        "params": {
+          "N_LOADS": 7,
+          "N_OPENS": 5,
+          "N_TYPING": 3,
+          "N_KEYS": 40,
+          "KEY_INTERVAL": 100,
+          "N_SCROLL": 3,
+          "fixtures": ["doc-10k.md"]
+        }
+      }
+    ],
+    "machine": {
+      "platform": "darwin",
+      "release": "25.5.0",
+      "cpu": "Apple M5",
+      "cores": 10,
+      "memGB": 16
+    },
+    "browser": "chromium 161.0.8219.4 (Playwright, headless new mode)"
+  },
+  "web": {
+    "open": {
+      "doc-10k.md": {
+        "coldOpen": {
+          "shellReadyMs": 27.3,
+          "editableMs": 64.1,
+          "setMarkdownMs": 19.4,
+          "longestTaskMs": 0
+        },
+        "inAppOpen": {
+          "openMs": 51,
+          "longestTaskMs": 0
+        },
+        "heapAfterOpen": {
+          "jsHeapUsedMB": 5.57,
+          "jsHeapTotalMB": 6.03,
+          "domNodes": 1229,
+          "documents": 1,
+          "jsEventListeners": 282
+        },
+        "serialize": null
+      },
+      "doc-100k.md": {
+        "coldOpen": {
+          "shellReadyMs": 30,
+          "editableMs": 76,
+          "setMarkdownMs": 31.3,
+          "longestTaskMs": 0
+        },
+        "inAppOpen": {
+          "openMs": 67.4,
+          "longestTaskMs": 0
+        },
+        "heapAfterOpen": {
+          "jsHeapUsedMB": 7.28,
+          "jsHeapTotalMB": 8.28,
+          "domNodes": 7355,
+          "documents": 1,
+          "jsEventListeners": 1038
+        },
+        "serialize": null
+      },
+      "doc-1m.md": {
+        "coldOpen": {
+          "shellReadyMs": 33.2,
+          "editableMs": 189.9,
+          "setMarkdownMs": 106.7,
+          "longestTaskMs": 102
+        },
+        "inAppOpen": {
+          "openMs": 177.4,
+          "longestTaskMs": 122
+        },
+        "heapAfterOpen": {
+          "jsHeapUsedMB": 22.91,
+          "jsHeapTotalMB": 23.8,
+          "domNodes": 70200,
+          "documents": 1,
+          "jsEventListeners": 8624
+        },
+        "serialize": null
+      }
+    },
+    "typing": {
+      "doc-10k.md@start": {
+        "latencyMs": 4.1,
+        "inputProcessingMs": 1.5,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 16,
+        "allLanded": true
+      },
+      "doc-10k.md@middle": {
+        "latencyMs": 3.55,
+        "inputProcessingMs": 1.25,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 16,
+        "allLanded": true
+      },
+      "doc-100k.md@start": {
+        "latencyMs": 6,
+        "inputProcessingMs": 1.9,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 16,
+        "allLanded": true
+      },
+      "doc-100k.md@middle": {
+        "latencyMs": 6.4,
+        "inputProcessingMs": 2.2,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 16,
+        "allLanded": true
+      },
+      "doc-1m.md@start": {
+        "latencyMs": 11.05,
+        "inputProcessingMs": 2.95,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 28,
+        "allLanded": true
+      },
+      "doc-1m.md@middle": {
+        "latencyMs": 13.9,
+        "inputProcessingMs": 3.8,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 24,
+        "allLanded": true
+      }
+    },
+    "scroll": {
+      "doc-10k.md": {
+        "avgFps": 59.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 33.3,
+        "framesOver33ms": 0
+      },
+      "doc-100k.md": {
+        "avgFps": 59.9,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 33.3,
+        "framesOver33ms": 0
+      },
+      "doc-1m.md": {
+        "avgFps": 59.85,
+        "p95FrameMs": 16.75,
+        "maxFrameMs": 41.65,
+        "framesOver33ms": 0.5
+      }
+    },
+    "load": {
+      "shellReadyMs": 51.2,
+      "fcpMs": 24,
+      "dclMs": 24.7,
+      "loadMs": 28.5,
+      "longTaskMsBeforeReady": 0
+    },
+    "bytesAtLoad": {
+      "js": {
+        "requests": 5,
+        "transfer": 191070,
+        "decoded": 560873,
+        "gzip9": 189276,
+        "brotli": 163457
+      },
+      "css": {
+        "requests": 1,
+        "transfer": 12351,
+        "decoded": 54856,
+        "gzip9": 12028,
+        "brotli": 10035
+      },
+      "font": {
+        "requests": 3,
+        "transfer": 73264,
+        "decoded": 72364,
+        "gzip9": 72328,
+        "brotli": 72199
+      },
+      "other": {
+        "requests": 1,
+        "transfer": 756,
+        "decoded": 819,
+        "gzip9": 456,
+        "brotli": 400
+      },
+      "html": {
+        "requests": 1,
+        "transfer": 2240,
+        "decoded": 1940,
+        "gzip9": 927,
+        "brotli": 754
+      }
+    },
+    "jsUsedAtLoadPct": 21.2
+  },
+  "desktop": {}
+}

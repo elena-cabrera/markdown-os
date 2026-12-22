@@ -1,0 +1,57 @@
+/*
+ * Printing and "Save as PDF": only the document copy in #print-root is shown. That copy carries
+ * data-theme="light", so it prints in the light theme whatever the app uses.
+ */
+#print-root {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  body > :not(#print-root) {
+    /* biome-ignore lint/complexity/noImportantStyles: only the print copy may print */
+    display: none !important;
+  }
+
+  #print-root {
+    display: block;
+    color: #1a1a1a;
+    font-size: 11pt;
+    line-height: 1.6;
+  }
+
+  #print-root pre,
+  #print-root code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  #print-root :is(tr, img, svg, figure, blockquote, pre, .md-mermaid, .md-math, .katex-display) {
+    break-inside: avoid;
+  }
+
+  #print-root :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+
+  #print-root table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  #print-root img {
+    max-width: 100%;
+  }
+}

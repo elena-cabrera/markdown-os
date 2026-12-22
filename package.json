@@ -6,7 +6,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@11.22.0",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "pnpm --filter @markdown-os/app dev",
     "dev:site": "pnpm --filter @markdown-os/site dev",

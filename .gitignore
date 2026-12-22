@@ -18,3 +18,4 @@ apps/desktop/src-tauri/gen/
 bench/results/*
 !bench/results/v1.json
 !bench/results/v2.json
+.vitest/

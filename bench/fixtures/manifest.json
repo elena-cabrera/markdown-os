@@ -1,0 +1,32 @@
+{
+  "doc-10k.md": {
+    "bytes": 11311,
+    "lines": 188,
+    "headings": 9,
+    "tables": 3,
+    "codeBlocks": 4,
+    "mermaid": 1,
+    "mathBlocks": 2,
+    "sha256": "022832a050e1a5abfcddb7f4ff76a39d6cf9339632884e8ade9bf0d981741905"
+  },
+  "doc-100k.md": {
+    "bytes": 104535,
+    "lines": 1610,
+    "headings": 81,
+    "tables": 21,
+    "codeBlocks": 40,
+    "mermaid": 9,
+    "mathBlocks": 20,
+    "sha256": "2d4383b5580f3cc929f7821987d1a395a82430ae1c30d34d86dff5153d5a33e0"
+  },
+  "doc-1m.md": {
+    "bytes": 1050740,
+    "lines": 16017,
+    "headings": 815,
+    "tables": 204,
+    "codeBlocks": 407,
+    "mermaid": 82,
+    "mathBlocks": 204,
+    "sha256": "500e3cb19c4d25b090ebe5e46142efbf3aec6d8c30a61afe2cabd9d3b0aa06b9"
+  }
+}

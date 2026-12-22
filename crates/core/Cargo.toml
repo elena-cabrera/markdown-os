@@ -1,0 +1,22 @@
+[package]
+name = "markdown-os-core"
+description = "Markdown-OS workspace on disk: listing, reading, atomic writes, images and watching."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Converts pasted TIFF images (macOS screenshots in WKWebView) to PNG.
+tiff = ["dep:tiff", "dep:png"]
+
+[dependencies]
+notify = "9.0.1"
+png = { version = "0.18.1", optional = true }
+serde.workspace = true
+tiff = { version = "0.11.3", optional = true, default-features = false, features = ["deflate", "lzw"] }
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile = "3.27.0"

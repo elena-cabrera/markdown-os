@@ -1,0 +1,144 @@
+/**
+ * Backslash escaping of plain text. Three levels, tried in order by the serializer until the
+ * output parses back to the same content:
+ *  0. only what is always needed (backslashes before punctuation, block syntax at line starts);
+ *  1. also characters that could start syntax in their context (`*`, `_` that can open or close,
+ *     brackets, backticks, `$`, tags, entities, autolink shapes);
+ *  2. every character with a meaning in markdown.
+ */
+export type EscapeLevel = 0 | 1 | 2;
+
+export interface TextContext {
+  level: EscapeLevel;
+  /** Inside a table cell: `|` always needs escaping. */
+  table: boolean;
+  /** Inside link text or image alt: brackets need escaping. */
+  brackets: boolean;
+  /** The text starts a line of a paragraph or setext heading. */
+  lineStart: boolean;
+  /** The text ends its line. */
+  lineEnd: boolean;
+  /** Character written just before the text ("" at the start of the block). */
+  prev: string;
+  /** Character written just after the text ("" when unknown or at the end). */
+  next: string;
+}
+
+const ASCII_PUNCT = /[!-/:-@[-`{-~]/;
+const WHITESPACE = /\s/;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const ENTITY = /^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});/;
+const TAG_START = /[A-Za-z/!?]/;
+const AUTOLINK_SHAPE =
+  /(?<![A-Za-z0-9])(?:https?|mailto)(?=:)|(?<![A-Za-z0-9])www(?=\.)|[^\s@]@(?=[^\s@]+\.)/gi;
+
+export function isAsciiPunct(ch: string): boolean {
+  return ch.length === 1 && ASCII_PUNCT.test(ch);
+}
+
+/** Index of the character to escape so a line starting with `text` stays paragraph text. */
+function lineStartEscape(text: string, lineEnd: boolean): number {
+  if (
+    /^(?:#{1,6}(?:[ \t]|$)|>|[-+*](?:[ \t]|$)|`{3,}|~{3,}|\$\$|<[A-Za-z/!?]|\[\^?[^\]]*\]:|\[[ xX]\](?:[ \t]|$)|\[![A-Za-z]+\])/.test(
+      text,
+    )
+  ) {
+    return 0;
+  }
+  const ordered = /^\d{1,9}(?=[.)](?:[ \t]|$))/.exec(text);
+  if (ordered) return ordered[0].length;
+  if (lineEnd && /^[-*_=](?:[ \t]*[-*_=])*[ \t]*$/.test(text)) return 0;
+  return -1;
+}
+
+function flanking(before: string, after: string): { left: boolean; right: boolean } {
+  const beforeSpace = !before || WHITESPACE.test(before);
+  const afterSpace = !after || WHITESPACE.test(after);
+  const beforePunct = !!before && PUNCTUATION.test(before);
+  const afterPunct = !!after && PUNCTUATION.test(after);
+  return {
+    left: !afterSpace && (!afterPunct || beforeSpace || beforePunct),
+    right: !beforeSpace && (!beforePunct || afterSpace || afterPunct),
+  };
+}
+
+/** Whether a run of `*` or `_` from `start` to `end` could open or close emphasis. */
+function delimiterRunActive(text: string, start: number, end: number, ctx: TextContext): boolean {
+  const before = start > 0 ? (text[start - 1] as string) : ctx.prev;
+  const after = end < text.length ? (text[end] as string) : ctx.next;
+  const { left, right } = flanking(before, after);
+  if (text[start] === "*") return left || right;
+  const beforePunct = !!before && PUNCTUATION.test(before);
+  const afterPunct = !!after && PUNCTUATION.test(after);
+  return (left && (!right || beforePunct)) || (right && (!left || afterPunct));
+}
+
+function autolinkBreaks(text: string): Set<number> {
+  const positions = new Set<number>();
+  for (const found of text.matchAll(AUTOLINK_SHAPE)) {
+    positions.add(found.index + found[0].length - (found[0].endsWith("@") ? 1 : 0));
+  }
+  return positions;
+}
+
+function escapesAt(ch: string, text: string, i: number, ctx: TextContext): boolean {
+  const { level } = ctx;
+  switch (ch) {
+    case "\\": {
+      const next = text[i + 1] ?? ctx.next;
+      return !next || next === "\n" || isAsciiPunct(next);
+    }
+    case "|":
+      return ctx.table || level === 2;
+    case "[":
+    case "]":
+      return ctx.brackets || level > 0;
+    case "!": {
+      // `!` before a link (or before what is not known yet) would make it an image.
+      const after = text[i + 1] ?? ctx.next;
+      return level === 2 || (level === 1 && (after === "[" || after === ""));
+    }
+    case "`":
+    case "$":
+      return level > 0;
+    case "~":
+      return level === 2 || (level === 1 && (text[i + 1] === "~" || text[i - 1] === "~"));
+    case "<":
+      return level === 2 || (level === 1 && TAG_START.test(text[i + 1] ?? ctx.next));
+    case "&":
+      return level === 2 || (level === 1 && ENTITY.test(text.slice(i)));
+    default:
+      return false;
+  }
+}
+
+/** `text` with the backslashes it needs in `ctx`. */
+export function escapeText(text: string, ctx: TextContext): string {
+  const forced = ctx.lineStart ? lineStartEscape(text, ctx.lineEnd) : -1;
+  const breaks = ctx.level > 0 ? autolinkBreaks(text) : null;
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (ch === "*" || ch === "_") {
+      let end = i + 1;
+      while (text[end] === ch) end++;
+      const escaped =
+        (forced >= i && forced < end) ||
+        ctx.level === 2 ||
+        (ctx.level === 1 && delimiterRunActive(text, i, end, ctx));
+      out += (escaped ? `\\${ch}` : ch).repeat(end - i);
+      i = end - 1;
+      continue;
+    }
+    if (i === forced || breaks?.has(i) || escapesAt(ch, text, i, ctx)) out += "\\";
+    out += ch;
+  }
+  return out;
+}
+
+const WHITESPACE_ENTITY: Record<string, string> = { " ": "&#32;", "\t": "&#9;" };
+
+/** Numeric reference for a space or tab the parser would otherwise strip. */
+export function whitespaceEntity(ch: string): string | null {
+  return WHITESPACE_ENTITY[ch] ?? null;
+}

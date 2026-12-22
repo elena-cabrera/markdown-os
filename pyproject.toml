@@ -1,0 +1,36 @@
+# `pip install markdown-os` installs the native `markdown-os` command built from crates/cli.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "markdown-os"
+dynamic = ["version"]
+description = "Developer-focused markdown editor served from a local CLI."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Elena Cabrera" }]
+keywords = ["markdown", "editor", "cli", "preview", "developer-tools"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Rust",
+    "Topic :: Text Editors",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+
+[project.urls]
+Homepage = "https://markdown-os.elenacabrera.xyz/"
+Documentation = "https://elena-cabrera-markdown-os.mintlify.app/introduction"
+Repository = "https://github.com/elena-cabrera/markdown-os"
+Issues = "https://github.com/elena-cabrera/markdown-os/issues"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "crates/cli/Cargo.toml"
+# Only `markdown_os.__version__`, for scripts that read it from v1.
+python-source = "crates/cli/python"
