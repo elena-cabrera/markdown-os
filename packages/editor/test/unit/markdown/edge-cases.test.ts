@@ -210,7 +210,8 @@ describe("limits of the parser", () => {
     expect(parseMarkdown(out).doc.textContent).toContain("NEWlevel 49");
   });
 
-  it("a list of 150,000 items is written after an edit", () => {
+  // About 2 s on a fast machine, and longer than the default limit on a CI runner.
+  it("a list of 150,000 items is written after an edit", { timeout: 60_000 }, () => {
     const source = "- item\n".repeat(150_000);
     const { edit: start, write } = open(source);
     expect(write(start().insert(3, text("x")).doc)).toBe(`- xitem\n${source.slice(7)}`);
