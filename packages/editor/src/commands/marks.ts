@@ -1,6 +1,7 @@
 import { toggleMark } from "prosemirror-commands";
-import type { Attrs, Mark, MarkType, Node } from "prosemirror-model";
+import type { Mark, MarkType, Node } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
+import { styleAttrs } from "./style.ts";
 
 const wordChar = /[\p{L}\p{N}_]/u;
 
@@ -22,11 +23,13 @@ export function wordAt(doc: Node, pos: number): { from: number; to: number } | n
 
 /**
  * Toggle a mark on the selection. A caret inside a word applies it to that word and keeps the
- * caret where it was; elsewhere a caret toggles the mark for the next typed text.
+ * caret where it was; elsewhere a caret toggles the mark for the next typed text. A new mark
+ * is written like the nearest one of its kind (`__` stays `__`).
  */
-export function toggleMarkSmart(type: MarkType, attrs?: Attrs): Command {
+export function toggleMarkSmart(type: MarkType): Command {
   return (state, dispatch) => {
     const { selection } = state;
+    const attrs = dispatch && styleAttrs(state.doc, selection.from, type, "markup");
     if (selection.empty) {
       const word = wordAt(state.doc, selection.from);
       if (word && !selection.$from.parent.type.spec.code) {
@@ -34,12 +37,12 @@ export function toggleMarkSmart(type: MarkType, attrs?: Attrs): Command {
         const has = state.doc.rangeHasMark(word.from, word.to, type);
         const tr = has
           ? state.tr.removeMark(word.from, word.to, type)
-          : state.tr.addMark(word.from, word.to, type.create(attrs));
+          : state.tr.addMark(word.from, word.to, type.create(attrs || null));
         dispatch(tr);
         return true;
       }
     }
-    return toggleMark(type, attrs)(state, dispatch);
+    return toggleMark(type, attrs || null)(state, dispatch);
   };
 }
 

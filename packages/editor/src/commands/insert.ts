@@ -7,17 +7,20 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { schema } from "../schema.ts";
+import { tableDepth } from "../tables/table-support.ts";
+import { styleAttrs } from "./style.ts";
 
 const { paragraph, table, table_row, table_header, table_cell, bullet_list, list_item } =
   schema.nodes;
 
 /**
  * Insert a block after the block the caret is in, or in place of it when that is an empty
- * paragraph. `topLevel` inserts after the outermost block instead (tables).
+ * paragraph. In a table it goes after the table, as a cell holds only text. `topLevel` inserts
+ * after the outermost block instead (tables).
  */
 function insertBlock(tr: Transaction, node: Node, topLevel = false): number {
   const { $from } = tr.selection;
-  const depth = topLevel ? 1 : Math.max(1, $from.depth);
+  const depth = topLevel ? 1 : tableDepth($from) || Math.max(1, $from.depth);
   const block = $from.depth >= depth ? $from.node(depth) : null;
   if (
     block?.type === paragraph &&
@@ -92,11 +95,25 @@ export const insertTable: Command = (state, dispatch) => {
   return true;
 };
 
+/** A block holding an empty paragraph (a list, a quote), with the caret in that paragraph. */
+export function insertEmptyBlock(node: Node): Command {
+  return (state, dispatch) => {
+    if (dispatch) {
+      const tr = state.tr;
+      const pos = insertBlock(tr, node);
+      const inside = Selection.findFrom(tr.doc.resolve(pos), 1, true);
+      if (inside) tr.setSelection(inside);
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+
 /** A task list with one item "Task", the word selected so typing replaces it. */
 export const insertTaskList: Command = (state, dispatch) => {
   if (dispatch) {
     const node = bullet_list.create(
-      null,
+      styleAttrs(state.doc, state.selection.from, bullet_list, "marker"),
       list_item.create({ checked: false }, paragraph.create(null, schema.text("Task"))),
     );
     const tr = state.tr;

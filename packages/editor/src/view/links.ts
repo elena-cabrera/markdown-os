@@ -7,6 +7,20 @@ import { isMac, isModClick } from "../ui/shortcuts.ts";
 import { isExternalHref } from "./urls.ts";
 
 /**
+ * Types `text` when the caret is right after a link, which does not grow. Left to it, WebKit
+ * steps out of the link by making it and the formatting around it again.
+ */
+function typeAfterLink(view: EditorView, text: string): boolean {
+  const { $from, from, to, empty } = view.state.selection;
+  const link = empty && $from.nodeBefore && schema.marks.link.isInSet($from.nodeBefore.marks);
+  if (!link || link.isInSet($from.marks())) return false;
+  const typed = () => view.state.tr.insertText(text).scrollIntoView();
+  if (!view.someProp("handleTextInput", (handle) => handle(view, from, to, text, typed)))
+    view.dispatch(typed());
+  return true;
+}
+
+/**
  * Links: a plain click edits the link, Mod+click opens it (external links through the host,
  * `#anchors` by scrolling to the heading). The pointer cursor shows only while Mod is held.
  */
@@ -18,6 +32,12 @@ export function linksPlugin(context: EditorContext, scrollToAnchor: (slug: strin
         mousedown(_view, event) {
           pressed = { x: event.clientX, y: event.clientY };
           return false;
+        },
+        beforeinput(view, event) {
+          if (event.inputType !== "insertText" || !event.data || view.composing) return false;
+          if (!typeAfterLink(view, event.data)) return false;
+          event.preventDefault();
+          return true;
         },
       },
       handleClick(view: EditorView, pos: number, event: MouseEvent) {

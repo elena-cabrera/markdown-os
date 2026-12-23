@@ -12,6 +12,7 @@ import { codeHighlightPlugin } from "../view/code-highlight.ts";
 import { deferredLayoutPlugin } from "../view/deferred-layout.ts";
 import { gapHandlesPlugin } from "../view/gap-handles.ts";
 import { linksPlugin } from "../view/links.ts";
+import { autolinkPlugin } from "./autolink.ts";
 import { blocksPlugin } from "./blocks-plugin.ts";
 import { markdownInputRules } from "./input-rules.ts";
 import { editorKeymap } from "./keymap.ts";
@@ -38,6 +39,7 @@ export function editorPlugins({
   return [
     sourcePlugin(),
     markdownInputRules(),
+    autolinkPlugin(),
     ...tables,
     ...editorKeymap(context),
     blocksPlugin(),

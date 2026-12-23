@@ -1,4 +1,4 @@
-import type { Node } from "prosemirror-model";
+import type { Node, ResolvedPos } from "prosemirror-model";
 
 type TablePlugins = typeof import("./table-plugins.ts").tablePlugins;
 
@@ -19,4 +19,11 @@ export function hasTable(doc: Node): boolean {
     return !found;
   });
   return found;
+}
+
+/** Depth of the table around `$pos`, or 0 outside tables. */
+export function tableDepth($pos: ResolvedPos): number {
+  for (let depth = $pos.depth; depth > 0; depth--)
+    if ($pos.node(depth).type.spec.tableRole === "table") return depth;
+  return 0;
 }

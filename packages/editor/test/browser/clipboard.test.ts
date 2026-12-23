@@ -1,4 +1,6 @@
+import type { Node } from "prosemirror-model";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseMarkdown } from "../../src/markdown/index.ts";
 import { clickAfter, clickBefore, type Harness, mod, setup, type } from "./harness.ts";
 
 let h: Harness;
@@ -69,6 +71,121 @@ describe("paste", () => {
     expect(h.shape()).toContain("blockquote");
     h.editor.run("undo");
     expect(h.shape()).toBe("doc(paragraph)");
+  });
+});
+
+describe("paste in the middle of a sentence", () => {
+  it("inline markdown keeps the spaces around it", async () => {
+    h = setup("Merge sort wins.");
+    await clickAfter(h, "wins.");
+    paste({ "text/plain": " See [the code](https://e.com/sort.c)." });
+    expect(await h.editor.markdown(h.session)).toBe(
+      "Merge sort wins. See [the code](https://e.com/sort.c).",
+    );
+  });
+
+  it("before a word, the space after it too", async () => {
+    h = setup("Read this.");
+    await clickBefore(h, "this");
+    paste({ "text/plain": "**all of** " });
+    expect(await h.editor.markdown(h.session)).toBe("Read **all of** this.");
+  });
+  it("not at the start or the end of a paragraph, where the file cannot hold them", async () => {
+    h = setup("Start here.");
+    await clickBefore(h, "Start");
+    paste({ "text/plain": " **x** " });
+    expect(h.doc().firstChild?.firstChild?.text).toBe("x");
+    await clickAfter(h, "here.");
+    paste({ "text/plain": " See **this** " });
+    expect(h.doc().firstChild?.lastChild?.text).toBe("this");
+    expect(await h.editor.markdown(h.session)).toBe("**x** Start here. See **this**");
+  });
+});
+
+describe("paste in a table cell", () => {
+  const table = "| Name | Link |\n|---|---|\n| one | two |\n";
+
+  /** The table's rows, each the text of its cells; every row as long as the header. */
+  function rows(): string[][] {
+    const table = h.doc().firstChild;
+    expect(table?.type.name).toBe("table");
+    const out: string[][] = [];
+    table?.forEach((row) => {
+      const cells: string[] = [];
+      row.forEach((cell) => {
+        cells.push(cell.textContent);
+      });
+      out.push(cells);
+    });
+    expect(table?.firstChild?.firstChild?.type.name).toBe("table_header");
+    return out;
+  }
+
+  it.each([
+    ["blocks", "# Title\n\npara", "oneTitlepara"],
+    ["a list", "- a\n- b", "oneab"],
+    ["code", "```\nlet x\nlet y\n```", "onelet xlet y"],
+    ["a table", "| x | y |\n|---|---|\n| 1 | 2 |", "onex y1 2"],
+  ])("%s goes into the cell as its text", async (_kind, text, cell) => {
+    h = setup(table);
+    await h.editor.preload();
+    await clickAfter(h, "one");
+    paste({ "text/plain": text });
+    expect(h.doc().childCount).toBe(1);
+    expect(rows()).toEqual([
+      ["Name", "Link"],
+      [cell, "two"],
+    ]);
+    const saved = await h.editor.markdown(h.session);
+    expect(saved.split("\n").filter((line) => line.startsWith("|"))).toHaveLength(3);
+  });
+
+  it("a table copied from a page fills the cells, and only the first row is the header", async () => {
+    h = setup(table);
+    await h.editor.preload();
+    await clickAfter(h, "one");
+    paste({
+      "text/plain": "x\ty\n1\t2",
+      "text/html": "<table><tr><th>x</th><th>y</th></tr><tr><td>1</td><td>2</td></tr></table>",
+    });
+    const types: string[][] = [];
+    h.doc().firstChild?.forEach((row) => {
+      const cells: string[] = [];
+      row.forEach((cell) => {
+        cells.push(cell.type.name);
+      });
+      types.push(cells);
+    });
+    expect(types).toEqual([
+      ["table_header", "table_header"],
+      ["table_cell", "table_cell"],
+      ["table_cell", "table_cell"],
+    ]);
+  });
+
+  it.each([
+    ["a quote", "> q1\n> q2"],
+    ["a list", "- a\n- b"],
+  ])("%s gives a cell that reads back the same from the saved file", async (_kind, text) => {
+    h = setup(table);
+    await h.editor.preload();
+    await clickAfter(h, "one");
+    paste({ "text/plain": text });
+    const saved = await h.editor.markdown(h.session);
+    const shape = (node: Node | null) =>
+      JSON.stringify(node?.toJSON()).replace(/"sid":[^,}]+/g, "");
+    expect(shape(h.doc().firstChild)).toBe(shape(parseMarkdown(saved).doc.firstChild));
+  });
+
+  it("HTML with several blocks too", async () => {
+    h = setup(table);
+    await h.editor.preload();
+    await clickAfter(h, "one");
+    paste({ "text/plain": "A B", "text/html": "<p>A</p><p><b>B</b></p>" });
+    expect(rows()).toEqual([
+      ["Name", "Link"],
+      ["oneAB", "two"],
+    ]);
   });
 });
 

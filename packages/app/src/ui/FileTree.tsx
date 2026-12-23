@@ -32,23 +32,50 @@ export function FileTree() {
         )
       : [],
   );
-  const focused = useSignal(-1);
+  /** The focused row, by path: rows added or removed above it do not change which one it is. */
+  const focused = useSignal<string | null>(null);
+  /** A row to focus once it is rendered, as after renaming or deleting from its menu. */
+  const refocus = useSignal<string | null>(null);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const count = rows.value.length;
-  const activeIndex = rows.value.findIndex((row) => row.node.path === activePath);
+  const indexOf = (path: string | null | undefined) =>
+    path == null ? -1 : rows.value.findIndex((row) => row.node.path === path);
+  const focusedIndex = indexOf(focused.value);
   const rowWindow = useRowWindow(scroller, count, [
     0,
     count - 1,
-    activeIndex,
-    focused.value - 1,
-    focused.value,
-    focused.value + 1,
+    indexOf(activePath),
+    indexOf(refocus.value),
+    focusedIndex - 1,
+    focusedIndex,
+    focusedIndex + 1,
   ]);
 
   // The open file's row (always rendered) is scrolled into view when it changes.
   useLayoutEffect(() => {
     scroller?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [activePath, scroller]);
+
+  useLayoutEffect(() => {
+    const path = refocus.value;
+    if (path === null || !scroller) return;
+    refocus.value = null;
+    const rendered = scroller.querySelectorAll<HTMLElement>("[data-path]");
+    const row = [...rendered].find((element) => element.dataset.path === path);
+    row?.querySelector("button")?.focus();
+  });
+
+  const rename = async (target: MenuTarget) => {
+    refocus.value = await renamePath(app, target.path, target.isFile);
+  };
+  /** Focus goes to the row that takes the deleted one's place, else the one before it. */
+  const remove = async (target: MenuTarget) => {
+    const index = indexOf(target.path);
+    await deleteFile(app, target.path);
+    const after = rows.value;
+    const kept = after.some((row) => row.node.path === target.path);
+    refocus.value = kept ? target.path : ((after[index] ?? after[index - 1])?.node.path ?? null);
+  };
 
   const refresh = async () => {
     refreshing.value = true;
@@ -95,6 +122,7 @@ export function FileTree() {
         key={node.path}
         role="none"
         data-row={index}
+        data-path={node.path}
         style={{
           "--tree-level": row.level - 1,
           marginTop: gap ? `${gap * rowWindow.pitch + 2}px` : undefined,
@@ -143,11 +171,12 @@ export function FileTree() {
         role="tree"
         aria-label="Files"
         onFocusIn={(event) => {
-          const row = (event.target as HTMLElement).closest<HTMLElement>("[data-row]");
-          focused.value = row ? Number(row.dataset.row) : -1;
+          const row = (event.target as HTMLElement).closest<HTMLElement>("[data-path]");
+          focused.value = row?.dataset.path ?? null;
         }}
         onFocusOut={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused.value = -1;
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+            focused.value = null;
         }}
       >
         {rowWindow.indices.map((index, i) => {
@@ -203,6 +232,8 @@ export function FileTree() {
           onClose={() => {
             menu.value = null;
           }}
+          onRename={rename}
+          onDelete={remove}
         />
       )}
     </>
@@ -211,8 +242,14 @@ export function FileTree() {
 
 const MENU_MARGIN = 8;
 
-function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: () => void }) {
-  const app = useApp();
+interface ContextMenuProps {
+  target: MenuTarget;
+  onClose: () => void;
+  onRename: (target: MenuTarget) => Promise<void>;
+  onDelete: (target: MenuTarget) => Promise<void>;
+}
+
+function ContextMenu({ target, onClose, onRename, onDelete }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -242,29 +279,21 @@ function ContextMenu({ target, onClose }: { target: MenuTarget; onClose: () => v
     };
   }, [target]);
 
-  const run = (action: () => Promise<void>) => {
+  const run = (action: (target: MenuTarget) => Promise<void>) => {
     onClose();
-    void action();
+    void action(target);
   };
 
   return (
     <div ref={ref} class="context-menu" role="menu" style={{ left: target.x, top: target.y }}>
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => run(() => renamePath(app, target.path, target.isFile))}
-      >
+      <button type="button" role="menuitem" onClick={() => run(onRename)}>
         <PencilIcon />
         Rename
       </button>
       {target.isFile && (
         <>
           <hr />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => run(() => deleteFile(app, target.path))}
-          >
+          <button type="button" role="menuitem" onClick={() => run(onDelete)}>
             <TrashIcon />
             Delete
           </button>

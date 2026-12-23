@@ -63,6 +63,71 @@ describe("a folder with 20,000 files", () => {
   );
 });
 
+describe("focus in the tree", () => {
+  const focusedRow = () => document.activeElement?.textContent;
+
+  async function menuOn(name: string, item: "Rename" | "Delete") {
+    const row = page.getByRole("treeitem", { name, exact: true });
+    await row.click();
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: item }).click();
+  }
+
+  test("returns to the renamed row after Rename", async () => {
+    await mountApp({ "a.md": "", "b.md": "", "c.md": "" });
+    await menuOn("b.md", "Rename");
+    const field = page.getByRole("textbox", { name: "Name" });
+    await field.fill("b2.md");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(focusedRow).toBe("b2.md");
+  });
+
+  test("returns to the row after a cancelled Rename", async () => {
+    await mountApp({ "a.md": "", "b.md": "" });
+    await menuOn("b.md", "Rename");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(focusedRow).toBe("b.md");
+  });
+
+  test("goes to the row that took the deleted one's place, else the one before", async () => {
+    await mountApp({ "a.md": "", "b.md": "", "c.md": "" });
+    await menuOn("b.md", "Delete");
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(focusedRow).toBe("c.md");
+    await menuOn("c.md", "Delete");
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(focusedRow).toBe("a.md");
+  });
+
+  // WebKit scrolls a focused row back into view, so there it does not leave the view this way.
+  test.skipIf(server.browser === "webkit")(
+    "stays on its row when rows are added above it while it is out of view",
+    async () => {
+      const { app, platform } = await mountApp(bigFolder());
+      const row = page.getByRole("treeitem", { name: "n020.md" }).first();
+      await expect.element(row).toBeVisible();
+      (row.element() as HTMLElement).focus();
+      expect(focusedRow()).toBe("n020.md");
+      tree().scrollTop = tree().scrollHeight;
+      const rendered = () => [...tree().querySelectorAll<HTMLElement>("[data-row]")];
+      // The window has moved to the end: the focused row is out of view.
+      await expect
+        .poll(() => rendered().filter((li) => Number(li.dataset.row) > 20000).length)
+        .toBeGreaterThan(1);
+      for (let i = 0; i < 5; i++) platform.externalWrite(`f000/m00${i}.md`, "");
+      await app.workspace.refreshFiles();
+      await expect
+        .poll(() => document.querySelector('[data-row="26"]')?.textContent)
+        .toBe("n020.md");
+      expect(focusedRow()).toBe("n020.md");
+      for (let i = 0; i < 5; i++) platform.externalDelete(`f000/m00${i}.md`);
+      await app.workspace.refreshFiles();
+      await expect.poll(() => items().length).toBeLessThan(150);
+      expect(focusedRow()).toBe("n020.md");
+    },
+  );
+});
+
 describe("a folder name too long for the sidebar", () => {
   const long = "a folder with a name so long that it would need two lines in the sidebar";
   const frame = () => new Promise(requestAnimationFrame);

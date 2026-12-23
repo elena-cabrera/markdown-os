@@ -4,6 +4,7 @@ import { EditorView } from "prosemirror-view";
 import { activeState, sameActive } from "./commands/active.ts";
 import { runCommand } from "./commands/run.ts";
 import { createContext } from "./context.ts";
+import { loadDeferred } from "./deferred.ts";
 import { findState, setFind } from "./find/find-plugin.ts";
 import { PropertiesPanel } from "./frontmatter/panel.ts";
 import { parseMarkdown } from "./markdown/index.ts";
@@ -26,6 +27,7 @@ import type {
 import { h } from "./ui/dom.ts";
 import { skipsOffscreenBlocks } from "./ui/engine.ts";
 import { deferLayoutFrom } from "./view/deferred-layout.ts";
+import { domParser } from "./view/dom-parser.ts";
 import { nodeViews } from "./view/node-views.ts";
 import { scrollToPos, topOf } from "./view/scroll.ts";
 import { Visibility } from "./view/visibility.ts";
@@ -105,6 +107,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
   const view: EditorView = new EditorView(root, {
     state: blank,
     nodeViews: nodeViews(context),
+    domParser: domParser(() => view.state),
     attributes: { class: "md-doc", "aria-label": "Document" },
     dispatchTransaction(tr) {
       const state = view.state.apply(tr);
@@ -206,6 +209,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
       if (!tablesLoading && hasTable(session.state.doc)) void loadTables();
       // Not needed to show it, but a copy right away should already give markdown.
       void loadSerializer();
+      void loadDeferred();
       mount.scrollTop = session.scrollTop;
       if (anchor && anchor.pos <= session.state.doc.content.size) {
         scrollToPos(view, mount, anchor.pos, { offset: anchor.offset });
@@ -293,7 +297,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
       return renderForPrint(doc, host);
     },
     async preload() {
-      await Promise.all([loadTables(), loadSerializer(), import("./print.ts")]);
+      await Promise.all([loadTables(), loadSerializer(), loadDeferred(), import("./print.ts")]);
     },
     destroy() {
       clearTimeout(outlineTimer);

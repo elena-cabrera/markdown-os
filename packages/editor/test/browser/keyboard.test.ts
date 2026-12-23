@@ -161,6 +161,73 @@ describe("shortcuts", () => {
   });
 });
 
+describe("new formatting in the file's style", () => {
+  it("Mod+B and Mod+I write the delimiters the file uses", async () => {
+    h = setup("Uses __strong__ and _em_, then plain words.");
+    await clickAfter(h, "pla");
+    await chord("b", mod);
+    await clickAfter(h, "wor");
+    await chord("i", mod);
+    expect(await h.editor.markdown(h.session)).toBe(
+      "Uses __strong__ and _em_, then __plain__ _words_.",
+    );
+  });
+
+  it("Shift+Enter writes the break the file uses", async () => {
+    h = setup("one  \ntwo\n\nthree");
+    await clickAfter(h, "three");
+    await chord("{Enter}", "Shift");
+    await press("four");
+    expect(await h.editor.markdown(h.session)).toBe("one  \ntwo\n\nthree  \nfour");
+  });
+
+  it("Shift+Enter in a paragraph does not write a table cell's <br>", async () => {
+    h = setup("| a | b<br>c |\n| - | - |\n| 1 | 2 |\n\nPara x");
+    await clickBefore(h, "x");
+    await chord("{Enter}", "Shift");
+    expect(await h.editor.markdown(h.session)).toContain("Para \\\nx");
+  });
+
+  it("Mod+Alt+3 keeps a heading's closing hashes and source", async () => {
+    h = setup("## Setting up ##\n");
+    const { sid } = h.doc().firstChild?.attrs ?? {};
+    await clickAfter(h, "Setting");
+    await chord("3", mod, "Alt");
+    expect(h.doc().firstChild?.attrs).toEqual({ sid, level: 3, style: "atx" });
+  });
+});
+
+describe("lifting an item from the middle of an ordered list", () => {
+  const text = "3. Third\n4. Fourth\n5. Fifth\n";
+
+  it.each([
+    ["Backspace", "{Backspace}"],
+    ["Shift+Tab", "{Shift>}{Tab}{/Shift}"],
+  ])("with %s, the rest keeps its numbers", async (_key, keys) => {
+    h = setup(text);
+    await clickBefore(h, "Fourth");
+    await press(keys);
+    expect(await h.editor.markdown(h.session)).toBe("3. Third\n\nFourth\n\n5. Fifth\n");
+    const sids: unknown[] = [];
+    h.doc().forEach((node) => {
+      if (node.type.name === "ordered_list") sids.push(node.attrs.sid);
+    });
+    expect(sids[0]).not.toBe(sids[1]);
+  });
+});
+
+describe("lifting an item from the middle of a nested ordered list", () => {
+  it.each([
+    ["Backspace", "{Backspace}"],
+    ["Shift+Tab", "{Shift>}{Tab}{/Shift}"],
+  ])("with %s, the outer list stays tight", async (_key, keys) => {
+    h = setup("1. a\n   1. x\n   2. y\n   3. z\n2. b\n");
+    await clickBefore(h, "y");
+    await press(keys);
+    expect(await h.editor.markdown(h.session)).toBe("1. a\n   1. x\n2. y\n   1. z\n3. b\n");
+  });
+});
+
 describe("code blocks", () => {
   const fenced = "```js\nlet a\n```";
 

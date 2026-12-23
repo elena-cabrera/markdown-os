@@ -22,14 +22,15 @@ export async function createFirstNote(app: App): Promise<void> {
   if (values?.name) await app.workspace.createFile(values.name);
 }
 
-export async function renamePath(app: App, path: string, isFile: boolean): Promise<void> {
+/** Ask for a new name and rename. Resolves to the path afterwards, the same one when cancelled. */
+export async function renamePath(app: App, path: string, isFile: boolean): Promise<string> {
   const values = await app.dialogs.form({
     title: "Rename",
     message: "Enter a new name:",
     fields: [{ name: "name", label: "Name", value: basename(path) }],
     submitLabel: "Rename",
   });
-  if (values) await app.workspace.rename(path, values.name ?? "", isFile);
+  return values ? app.workspace.rename(path, values.name ?? "", isFile) : path;
 }
 
 export async function deleteFile(app: App, path: string): Promise<void> {

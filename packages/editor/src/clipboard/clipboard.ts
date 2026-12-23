@@ -1,5 +1,5 @@
 import { Fragment, type Mark, type Node, Slice } from "prosemirror-model";
-import { Plugin } from "prosemirror-state";
+import { Plugin, type Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { EditorContext } from "../context.ts";
 import { parseMarkdown } from "../markdown/index.ts";
@@ -40,6 +40,31 @@ function sliceAsDoc(slice: Slice): Node | null {
   else if (first.type === schema.nodes.table_row)
     content = Fragment.from(schema.nodes.table.create(null, content));
   return schema.topNodeType.createAndFill(null, cleanFragment(content));
+}
+
+/**
+ * Pasted markdown as content. Text that reads as one paragraph keeps the spaces around it,
+ * which reading drops, so it can go in the middle of a sentence: not at the start or the end of
+ * a block, where the file cannot hold them.
+ */
+function pastedMarkdown(text: string, { $from, $to }: Selection): Fragment {
+  const content = cleanFragment(parseMarkdown(text, { records: false }).doc.content);
+  const paragraph = content.childCount === 1 ? content.firstChild : null;
+  if (paragraph?.type !== schema.nodes.paragraph) return content;
+  const lead = $from.parentOffset > 0 && /^[ \t]+/.exec(text)?.[0];
+  const trail = $to.parentOffset < $to.parent.content.size && /[ \t]+$/.exec(text)?.[0];
+  let inline = paragraph.content;
+  if (lead) inline = Fragment.from(schema.text(lead)).append(inline);
+  if (trail) inline = inline.append(Fragment.from(schema.text(trail)));
+  return Fragment.from(paragraph.copy(inline));
+}
+
+/** The content of a paste over `selection` whose plain text clearly is markdown, else null. */
+export function markdownIn(event: ClipboardEvent, selection: Selection): Fragment | null {
+  const text = event.clipboardData?.getData("text/plain") ?? "";
+  const html = event.clipboardData?.getData("text/html") ?? "";
+  if (!text || (html && isRichHtml(html)) || !looksLikeMarkdown(text)) return null;
+  return pastedMarkdown(text, selection);
 }
 
 function imageFiles(data: DataTransfer | null): File[] {
@@ -97,10 +122,8 @@ export function clipboardPlugin(context: EditorContext) {
           return true;
         }
         if (view.state.selection.$from.parent.type.spec.code) return false;
-        const text = event.clipboardData?.getData("text/plain") ?? "";
-        const html = event.clipboardData?.getData("text/html") ?? "";
-        if (!text || (html && isRichHtml(html)) || !looksLikeMarkdown(text)) return false;
-        const content = cleanFragment(parseMarkdown(text, { records: false }).doc.content);
+        const content = markdownIn(event, view.state.selection);
+        if (!content) return false;
         view.dispatch(view.state.tr.replaceSelection(Slice.maxOpen(content)).scrollIntoView());
         return true;
       },

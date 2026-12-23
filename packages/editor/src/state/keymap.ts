@@ -14,7 +14,9 @@ import { keymap } from "prosemirror-keymap";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
 import { type Command, TextSelection } from "prosemirror-state";
 import { promptInsertLink } from "../commands/link.ts";
+import { keepNumbering } from "../commands/list-split.ts";
 import { commandFor } from "../commands/run.ts";
+import { styleAttrs } from "../commands/style.ts";
 import type { EditorContext } from "../context.ts";
 import { schema } from "../schema.ts";
 import { isMac } from "../ui/shortcuts.ts";
@@ -31,18 +33,29 @@ import {
 
 const { list_item, hard_break, bullet_list, ordered_list } = schema.nodes;
 
-/** Split a list item; a task item continues as an unchecked task. */
+const liftItem = keepNumbering(liftListItem(list_item));
+
+/**
+ * Split a list item; a task item continues as an unchecked task. An empty item that cannot be
+ * split leaves the list.
+ */
 const enterInList: Command = (state, dispatch, view) => {
   const { $from } = state.selection;
   const item = $from.depth >= 2 ? $from.node(-1) : null;
   if (item?.type !== list_item) return false;
   const attrs = item.attrs.checked === null ? undefined : { checked: false };
-  return splitListItem(list_item, attrs)(state, dispatch, view);
+  if (splitListItem(list_item, attrs)(state, dispatch, view)) return true;
+  return $from.parent.content.size === 0 && liftItem(state, dispatch, view);
 };
 
+/** Shift+Enter: a line break written like the nearest one in the document. */
 const hardBreak: Command = (state, dispatch) => {
-  if (state.selection.$from.parent.type.spec.code) return false;
-  dispatch?.(state.tr.replaceSelectionWith(hard_break.create({ markup: "\\" })).scrollIntoView());
+  const { $from, from } = state.selection;
+  if ($from.parent.type.spec.code) return false;
+  if (dispatch) {
+    const node = hard_break.create(styleAttrs(state.doc, from, hard_break, "markup"));
+    dispatch(state.tr.replaceSelectionWith(node).scrollIntoView());
+  }
   return true;
 };
 
@@ -98,14 +111,14 @@ export function editorKeymap(context: EditorContext) {
     Backspace: chainCommands(
       undoInputRule,
       deleteSelection,
-      backspaceInListStart(liftListItem(list_item)),
+      backspaceInListStart(liftItem),
       backspaceNearBlock,
       joinBackward,
       selectNodeBackward,
     ),
     Delete: chainCommands(deleteSelection, deleteNearBlock, joinForward, selectNodeForward),
     Tab: chainCommands(indentCode(1), sinkKeepingStyle, stayInList),
-    "Shift-Tab": chainCommands(indentCode(-1), liftListItem(list_item), stayInList),
+    "Shift-Tab": chainCommands(indentCode(-1), liftItem, stayInList),
     Escape: escapeBlock,
     ArrowDown: exitCodeVertically(1),
     ArrowUp: exitCodeVertically(-1),

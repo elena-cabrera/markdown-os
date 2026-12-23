@@ -158,6 +158,36 @@ describe("external changes", () => {
     expect(h.doc().lastChild?.textContent).toBe("end changed");
   });
 
+  it("keep typing at the caret's place in its paragraph when that paragraph changed", async () => {
+    h = setup("All notable changes are here.\n\n## Unreleased\n");
+    await clickAfter(h, "are here");
+    const disk = "Every notable changes are here.\n\n## Unreleased\n";
+    h.editor.applyExternal(h.session, disk);
+    await type(" too");
+    expect(await h.editor.markdown(h.session)).toBe(
+      "Every notable changes are here too.\n\n## Unreleased\n",
+    );
+  });
+
+  it("keep typing at the caret's place when its paragraph changed at both ends", async () => {
+    h = setup("one two three four five\n");
+    await clickAfter(h, "three");
+    h.editor.applyExternal(h.session, "ONE two three four FIVE\n");
+    await type("X");
+    expect(await h.editor.markdown(h.session)).toBe("ONE two threeX four FIVE\n");
+  });
+
+  it("keep a selection on the same text in a list item", async () => {
+    h = setup("- one\n- two words here\n");
+    await clickAfter(h, "two");
+    await type(
+      "{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}",
+    );
+    h.editor.applyExternal(h.session, "- one, changed\n- the two words here\n");
+    await type("X");
+    expect(await h.editor.markdown(h.session)).toBe("- one, changed\n- the twoX here\n");
+  });
+
   it("update a session that is not shown", async () => {
     h = setup(text);
     const hidden = h.editor.createSession("a\n\nb\n");

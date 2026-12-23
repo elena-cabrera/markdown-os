@@ -127,7 +127,7 @@ export interface MarkdownEditor {
   on<K extends keyof EditorEvents>(event: K, listener: EditorEvents[K]): () => void;
   /** Fully rendered, light-themed static copy of the document for printing. */
   renderForPrint(session: DocSession): Promise<HTMLElement>;
-  /** Load what features load on first use (tables, printing, the markdown writer), so that first use is instant. */
+  /** Load what features load on first use (tables, printing, the markdown writer, the editing code in `deferred`), so that first use is instant. */
   preload(): Promise<void>;
   destroy(): void;
 }

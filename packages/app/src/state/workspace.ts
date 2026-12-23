@@ -543,28 +543,30 @@ export class Workspace {
     await this.open(path);
   }
 
-  async rename(path: string, newName: string, isFile: boolean): Promise<void> {
+  /** Rename a file or folder. Resolves to its path afterwards, the same one when it failed. */
+  async rename(path: string, newName: string, isFile: boolean): Promise<string> {
     const name = newName.trim();
     const invalid = renameError(name, isFile);
     if (invalid) {
       this.deps.prompts.error("Could not rename", invalid);
-      return;
+      return path;
     }
     const target = joinPath(dirname(path), name);
-    if (target === path) return;
+    if (target === path) return path;
     const moved = this.tabs.value.filter((doc) => isWithin(doc.path.value, path));
     await Promise.all(moved.map((doc) => doc.saver.flush()));
     try {
       await this.deps.platform.rename(path, target);
     } catch (error) {
       this.deps.prompts.error("Could not rename", messageOf(error));
-      return;
+      return path;
     }
     batch(() => {
       for (const doc of moved) doc.path.value = movedPath(doc.path.value, path, target);
     });
     this.syncLocation();
     await this.refreshFiles();
+    return target;
   }
 
   /** Delete a file and close its tab without asking about unsaved edits. */

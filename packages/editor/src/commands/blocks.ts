@@ -1,24 +1,58 @@
 import { lift, setBlockType, wrapIn } from "prosemirror-commands";
-import type { Node, NodeType, ResolvedPos } from "prosemirror-model";
+import type { Attrs, Node, NodeType, ResolvedPos } from "prosemirror-model";
 import { liftListItem, wrapInList } from "prosemirror-schema-list";
 import type { Command, EditorState, Transaction } from "prosemirror-state";
 import { schema } from "../schema.ts";
+import { tableDepth } from "../tables/table-support.ts";
+import { insertEmptyBlock } from "./insert.ts";
+import { keepNumbering } from "./list-split.ts";
+import { styleAttrs } from "./style.ts";
 
 const { heading, paragraph, blockquote, bullet_list, ordered_list, list_item } = schema.nodes;
+
+/**
+ * Turn the selected textblocks into `type`. Each keeps its source id, so the serializer still
+ * knows how the author wrote it (`## Title ##` keeps its closing hashes at another level).
+ */
+function setTextblocks(type: NodeType, attrs: (node: Node) => Attrs): Command {
+  return (state, dispatch) => {
+    if (!setBlockType(type)(state)) return false;
+    if (dispatch) {
+      const tr = state.tr;
+      for (const { $from, $to } of state.selection.ranges)
+        tr.setBlockType($from.pos, $to.pos, type, attrs);
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+
+/** A setext heading stays underlined at levels 1 and 2; other levels can only be ATX. */
+function headingAttrs(level: number) {
+  return (node: Node): Attrs => {
+    const setext = node.type === heading && node.attrs.style === "setext" && level <= 2;
+    return { sid: node.attrs.sid, level, style: setext ? "setext" : "atx" };
+  };
+}
+
+const paragraphAttrs = (node: Node): Attrs => ({ sid: node.attrs.sid });
 
 /** Make the selected blocks headings of `level`, or paragraphs when they already are. */
 export function toggleHeading(level: number): Command {
   return (state, dispatch) => {
     const { $from } = state.selection;
     if ($from.parent.type === heading && $from.parent.attrs.level === level) {
-      return setBlockType(paragraph)(state, dispatch);
+      return setTextblocks(paragraph, paragraphAttrs)(state, dispatch);
     }
-    return setBlockType(heading, { level })(state, dispatch);
+    return setTextblocks(heading, headingAttrs(level))(state, dispatch);
   };
 }
 
 export const toggleBlockquote: Command = (state, dispatch) => {
-  if (ancestor(state.selection.$from, blockquote)) return lift(state, dispatch);
+  const { $from } = state.selection;
+  if (tableDepth($from))
+    return insertEmptyBlock(blockquote.create(null, paragraph.create()))(state, dispatch);
+  if (ancestor($from, blockquote)) return lift(state, dispatch);
   return wrapIn(blockquote)(state, dispatch);
 };
 
@@ -51,22 +85,37 @@ function setItemsChecked(tr: Transaction, pos: number, list: Node, checked: bool
   });
 }
 
+/** The marker or delimiter of the nearest list of `type`, for a new one. */
+function listStyle(state: EditorState, type: NodeType): Attrs {
+  const attr = type === ordered_list ? "delim" : "marker";
+  return styleAttrs(state.doc, state.selection.from, type, attr);
+}
+
 /**
  * Toolbar list commands. In a list of the same kind they lift the items out of it; in another
- * kind of list they convert that list; elsewhere they wrap the selected blocks.
+ * kind of list they convert that list; in a table they add a list after it; elsewhere they wrap
+ * the selected blocks.
  */
 export function toggleList(kind: "bullet" | "ordered" | "task"): Command {
   const type = kind === "ordered" ? ordered_list : bullet_list;
   return (state, dispatch) => {
+    if (tableDepth(state.selection.$from)) {
+      const checked = kind === "task" ? false : null;
+      const item = list_item.create({ checked }, paragraph.create());
+      return insertEmptyBlock(type.create(listStyle(state, type), item))(state, dispatch);
+    }
     const list = listAround(state.selection.$from);
     if (list) {
       const sameKind =
         list.node.type === type &&
         (kind === "ordered" || isTaskList(list.node) === (kind === "task"));
-      if (sameKind) return liftListItem(list_item)(state, dispatch);
+      if (sameKind) return keepNumbering(liftListItem(list_item))(state, dispatch);
       if (dispatch) {
         const tr = state.tr;
-        if (list.node.type !== type) tr.setNodeMarkup(list.pos, type);
+        if (list.node.type !== type) {
+          const { sid, tight } = list.node.attrs;
+          tr.setNodeMarkup(list.pos, type, { sid, tight, ...listStyle(state, type) });
+        }
         setItemsChecked(tr, list.pos, list.node, kind === "task" ? false : null);
         dispatch(tr);
       }
@@ -82,8 +131,9 @@ function wrapAsList(
   dispatch?: (tr: Transaction) => void,
 ) {
   const type = kind === "ordered" ? ordered_list : bullet_list;
-  if (kind !== "task") return wrapInList(type)(state, dispatch);
-  return wrapInList(type)(state, (tr) => {
+  const attrs = dispatch && listStyle(state, type);
+  if (kind !== "task") return wrapInList(type, attrs)(state, dispatch);
+  return wrapInList(type, attrs)(state, (tr) => {
     const list = listAround(tr.selection.$from);
     if (list) setItemsChecked(tr, list.pos, list.node, false);
     dispatch?.(tr);
@@ -102,7 +152,7 @@ export const removeFormat: Command = (state, dispatch) => {
     }
   }
   state.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type === heading) tr.setNodeMarkup(pos, paragraph);
+    if (node.type === heading) tr.setNodeMarkup(pos, paragraph, paragraphAttrs(node));
     return !node.isTextblock;
   });
   dispatch(tr);
