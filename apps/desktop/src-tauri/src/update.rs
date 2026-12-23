@@ -32,7 +32,7 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct Updates {
-    /// Held for the whole download, so a second request waits for the first and then reuses it.
+    /// Held for the whole download, so a second request waits for the first and can reuse it.
     downloaded: Mutex<Option<Downloaded>>,
     /// While installing: what the new version opens. A file the system asks to open meanwhile
     /// replaces it.
@@ -154,14 +154,11 @@ fn read_only(path: &Path) -> bool {
 }
 
 /// Downloads the newest version and checks its signature. `progress` gets the percentage done,
-/// or null when the size is unknown, each time it changes. A finished download is kept, and a
-/// second call returns once the first is done.
+/// or null when the size is unknown, each time it changes. A finished download is kept: a
+/// later call downloads again only when another version has come out since.
 pub async fn download(app: &AppHandle, progress: Channel<Option<u8>>) -> Result<(), String> {
     let updates = app.state::<Updates>();
     let mut downloaded = updates.downloaded.lock().await;
-    if downloaded.is_some() {
-        return Ok(());
-    }
     let updater = app
         .updater_builder()
         .installer_args(INSTALLER_ARGS)
@@ -172,9 +169,13 @@ pub async fn download(app: &AppHandle, progress: Channel<Option<u8>>) -> Result<
         })
         .build()
         .map_err(|error| error.to_string())?;
-    let update = updater
-        .check()
-        .await
+    let found = updater.check().await;
+    if let Some(kept) = downloaded.as_ref()
+        && !matches!(&found, Ok(Some(newest)) if newest.version != kept.update.version)
+    {
+        return Ok(());
+    }
+    let update = found
         .map_err(|error| error.to_string())?
         .ok_or("The release manifest offers no newer version.")?;
     let mut received = 0;
