@@ -4,7 +4,7 @@ Each release has a section headed `## <version> (<date>)`. The release workflow 
 text of that section as the GitHub release notes, and refuses a tag whose section is missing or
 still says "unreleased".
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-23)
 
 Markdown-OS 2 is a rewrite for speed. The editor, the desktop app and the command line tool are
 new; your files, the features and the shortcuts stay the same.
