@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { server, userEvent } from "vitest/browser";
+import { isMac } from "../../src/ui/shortcuts.ts";
 import { goesToEnd } from "../../src/view/deferred-layout.ts";
 import { type Harness, mod, nextFrame, setup } from "./harness.ts";
 
@@ -98,7 +99,7 @@ describe.runIf(webkit)("a long document laid out a part at a time", () => {
     h = setup(long(1000));
     expect(hidden(h)).toBeGreaterThan(0);
     h.editor.focus();
-    await userEvent.keyboard(`{${mod}>}{ArrowDown}{/${mod}}`);
+    await userEvent.keyboard(isMac ? "{Meta>}{ArrowDown}{/Meta}" : "{Control>}{End}{/Control}");
     expect(hidden(h)).toBe(0);
     const harness = h;
     await expect.poll(() => inView(harness, lastParagraph(harness))).toBe(true);
