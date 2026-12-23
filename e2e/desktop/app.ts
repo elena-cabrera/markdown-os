@@ -16,6 +16,22 @@ const TIMEOUT_MS = 10_000;
 /** The first web view on a fresh CI machine takes 7 to 11 s to start, later ones 1 to 5 s. */
 const LAUNCH_TIMEOUT_MS = 60_000;
 
+/**
+ * `promise`, or what `late` gives after `ms`. The timer ends with the promise: one left running
+ * would keep the suite from exiting.
+ */
+export async function within<T, L>(promise: Promise<T>, ms: number, late: () => L): Promise<T | L> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout.then(late)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class DesktopApp {
   private nextId = 0;
   private readonly answers = new Map<number, (json: string) => void>();
@@ -76,7 +92,7 @@ export class DesktopApp {
     const script = `(() => { try { return JSON.stringify({ ok: (${expression}) }); } catch (e) { return JSON.stringify({ error: String(e) }); } })()`;
     const answer = new Promise<string>((resolve) => this.answers.set(id, resolve));
     this.write(`${JSON.stringify({ id, eval: script })}\n`);
-    const json = await Promise.race([answer, sleep(timeoutMs).then(() => null)]);
+    const json = await within(answer, timeoutMs, () => null);
     this.answers.delete(id);
     if (json === null) throw new Error(`No answer to: ${expression}`);
     // The shell hands back the script's value as JSON: a string holding our JSON.
@@ -111,7 +127,7 @@ export class DesktopApp {
     const id = ++this.nextId;
     const answer = new Promise<string>((resolve) => this.answers.set(id, resolve));
     this.write(`${JSON.stringify({ id, ...fields })}\n`);
-    const json = await Promise.race([answer, sleep(TIMEOUT_MS).then(() => null)]);
+    const json = await within(answer, TIMEOUT_MS, () => null);
     this.answers.delete(id);
     if (json === null) throw new Error(`No answer to: ${JSON.stringify(fields)}`);
     return json;
@@ -120,7 +136,7 @@ export class DesktopApp {
   /** Quits the way Cmd+Q does on macOS and the close button does on Windows. */
   async quit(): Promise<number | null> {
     this.requestQuit();
-    return Promise.race([this.exited, sleep(TIMEOUT_MS).then(() => this.kill())]);
+    return within(this.exited, TIMEOUT_MS, () => this.kill());
   }
 
   /** Asks to quit without waiting: the page may ask the user first. */
@@ -135,6 +151,8 @@ export class DesktopApp {
       lines,
       new Promise((resolve) => socket.on("close", () => resolve(null))),
       () => {
+        // Once it is gone, its pid may belong to another process.
+        if (socket.closed) return null;
         try {
           process.kill(pid, "SIGKILL");
         } catch {
@@ -171,6 +189,8 @@ export class E2EListener {
     this.portFile = portFile;
     this.server.on("connection", (socket) => {
       const lines = readline.createInterface({ input: socket as Readable });
+      // Windows resets the connection of a process that ends; `close` follows, which is `exited`.
+      lines.on("error", () => {});
       lines.once("line", (first) => {
         const match = /^E2E hello (.*)$/.exec(first);
         if (!match) return socket.destroy();
@@ -205,11 +225,10 @@ export class E2EListener {
       resolve = done;
       this.waiting.push(done);
     });
-    const timedOut = sleep(timeoutMs).then(() => {
+    return within(connected, timeoutMs, () => {
       this.waiting.splice(this.waiting.indexOf(resolve), 1);
       throw new Error(`Timed out after ${timeoutMs} ms waiting for ${what}`);
     });
-    return Promise.race([connected, timedOut]);
   }
 
   close(): void {

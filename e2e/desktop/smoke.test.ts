@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DesktopApp, statusText, typeAfter } from "./app.ts";
+import { DesktopApp, statusText, typeAfter, within } from "./app.ts";
 
 const binary = process.env.MARKDOWN_OS_DESKTOP_BIN ?? "";
 const fixtures = path.join(import.meta.dirname, "fixtures");
@@ -327,7 +327,7 @@ describe("desktop app", () => {
     await desktop.waitFor(`document.querySelector("[role=dialog]") !== null`);
     // A page whose process ended comes back like a reload, with nothing left to save.
     await desktop.eval("location.reload()").catch(() => {});
-    assert.equal(await Promise.race([desktop.exited, sleep(10_000).then(() => "running")]), 0);
+    assert.equal(await within(desktop.exited, 10_000, () => "running"), 0);
     app = null;
   });
 

@@ -27,7 +27,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type DesktopApp, E2EListener, type Hello, typeAfter } from "./app.ts";
+import { type DesktopApp, E2EListener, type Hello, typeAfter, within } from "./app.ts";
 
 const IDENTIFIER = "com.markdownos.desktop.e2e";
 const NEXT = "99.0.0";
@@ -396,7 +396,7 @@ describe("updating the app", { skip: !setup || !(macos || windows) }, () => {
 
     const old = app;
     app = null;
-    assert.equal(await Promise.race([old.exited, sleep(60_000).then(() => "running")]), null);
+    assert.equal(await within(old.exited, 60_000, () => "running"), null);
     ({ app, hello } = await listener.next(`version ${NEXT} to start after the update`, 120_000));
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
     process.stdout.write(`# updated and restarted in ${seconds} s\n`);
