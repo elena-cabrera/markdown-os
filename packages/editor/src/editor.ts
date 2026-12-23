@@ -192,8 +192,20 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
     if (target) scrollToPos(view, mount, target.pos, { smooth: true });
   }
 
+  /**
+   * Takes the caret out of the document about to go. WebKit goes on painting it where it was,
+   * at the size of its old paragraph, over whatever document comes next. An editor that keeps the
+   * focus gets the next document's caret from `updateState`; a hidden one gives the focus up.
+   */
+  function dropCaret(hiding: boolean) {
+    const selection = view.dom.ownerDocument.getSelection();
+    if (selection?.focusNode && view.dom.contains(selection.focusNode)) selection.removeAllRanges();
+    if (hiding) view.dom.blur();
+  }
+
   function show(session: DocSession | null) {
     if (session === current) return;
+    dropCaret(!session);
     if (current) {
       current.state = view.state;
       current.scrollTop = mount.scrollTop;

@@ -178,6 +178,16 @@
   content: "]";
 }
 
+/* The space of a newline in the file collapses at either end of a line, as in any HTML page. */
+.md-doc .md-soft-break {
+  white-space: normal;
+}
+
+/* After a line break ProseMirror puts an image before it, which would keep the space. */
+.md-doc br + .ProseMirror-separator + .md-soft-break {
+  font-size: 0;
+}
+
 /* Footnote definitions and link reference definitions read like source. */
 .md-doc .md-source {
   margin: 0 0 0.85em;
