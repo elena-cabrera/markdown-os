@@ -3,7 +3,7 @@ import { parseMarkdown } from "./parse.ts";
 import type { SourceMap } from "./source.ts";
 
 /** Identical except for block ids. */
-function equalIgnoringSids(a: Node, b: Node): boolean {
+export function equalIgnoringSids(a: Node, b: Node): boolean {
   if (a.type !== b.type || !Mark.sameSet(a.marks, b.marks)) return false;
   for (const key of Object.keys(a.attrs)) {
     if (key !== "sid" && JSON.stringify(a.attrs[key]) !== JSON.stringify(b.attrs[key]))

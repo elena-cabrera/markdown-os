@@ -78,15 +78,21 @@ function unifyMarkup(nodes: Node[]): Node[] {
 }
 
 /**
- * Marks that may close a run of `name` and open it again where they start or end inside it:
- * links and tags always do; with `split`, so does any other formatting, as the most careful
- * writing has it (every such boundary is an edge where whitespace goes outside).
+ * Marks other than `name` of a node whose ends the most careful writing takes as ends of a run
+ * of `name` too.
  */
-function crossing(node: Node, name: string, split: boolean): readonly Mark[] {
-  return node.marks.filter((mark) =>
-    split
-      ? !["code", "literal", name].includes(mark.type.name)
-      : mark.type.name === "link" || mark.type.name === "html_tag",
+function otherFormatting(node: Node, name: string): readonly Mark[] {
+  return node.marks.filter((mark) => !["code", "literal", name].includes(mark.type.name));
+}
+
+/**
+ * The links and tags a run starting at `index` is inside of: those already open there. Where one
+ * of them ends, the run closes with it and opens again. Those opened in the run nest in it.
+ */
+function enclosing(nodes: Node[], index: number): readonly Mark[] {
+  const before = nodes[index - 1]?.marks ?? [];
+  return (nodes[index] as Node).marks.filter(
+    (mark) => (mark.type.name === "link" || mark.type.name === "html_tag") && mark.isInSet(before),
   );
 }
 
@@ -104,12 +110,15 @@ function expelMark(nodes: Node[], name: string, split: boolean): Node[] {
       i++;
       continue;
     }
-    const nesting = crossing(nodes[i] as Node, name, split);
+    const outer = enclosing(nodes, i);
+    const others = otherFormatting(nodes[i] as Node, name);
     let end = i;
     while (
       end < nodes.length &&
       mark.isInSet((nodes[end] as Node).marks) &&
-      sameMarkSet(crossing(nodes[end] as Node, name, split), nesting)
+      (split
+        ? sameMarkSet(otherFormatting(nodes[end] as Node, name), others)
+        : outer.every((around) => around.isInSet((nodes[end] as Node).marks)))
     )
       end++;
     append(out, trimRun(nodes.slice(i, end), mark));
@@ -272,10 +281,10 @@ export function writtenTags(nodes: Node[]): Node[] {
 /**
  * Inline children of `parent` as markdown can write them: line breaks in text become soft
  * breaks (see `tidySoftBreaks`), and whitespace at the edges of emphasis and strikethrough
- * moves outside them (`**word **` is not bold in markdown, `**word** ` is). Writing and comparing both go
- * through this, so bolding "word " is not a change of content. `split`: runs also end where other
- * formatting starts or ends (see `crossing`); comparing does this, so that it holds for any way
- * of writing.
+ * moves outside them (`**word **` is not bold in markdown, `**word** ` is). Writing and comparing
+ * both go through this, so bolding "word " is not a change of content. `split`: runs also end
+ * where other formatting starts or ends; comparing does this, so that it holds for any way of
+ * writing.
  */
 export function inlineChildren(parent: Node, split = false): Node[] {
   let nodes: Node[] = [];

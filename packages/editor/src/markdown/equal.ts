@@ -11,6 +11,7 @@ import { lineFeeds } from "./lines.ts";
 const MARKUP_ATTRS = new Set([
   "sid",
   "markup",
+  "inside",
   "marker",
   "delim",
   "fence",

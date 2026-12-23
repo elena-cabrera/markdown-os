@@ -10,6 +10,7 @@ import {
 import { schema } from "../schema.ts";
 import { closingTag, markTag, type TagItem } from "./html-tags.ts";
 import { md } from "./md.ts";
+import { insideAttrs } from "./nesting.ts";
 import type { LinkSource } from "./rules/capture.ts";
 
 const { nodes, marks: markTypes } = schema;
@@ -86,9 +87,16 @@ class InlineBuilder {
   private readonly opened: Mark[] = [];
   private readonly closers = new Map<number, Mark>();
   private readonly tags: TagItem[];
+  /** The `inside` attribute of the marks tokens open, by index. */
+  private readonly inside: ReadonlyMap<number, string>;
 
   constructor(tokens: Token[]) {
     this.tags = tagItems(tokens);
+    this.inside = insideAttrs(tokens, (index) => {
+      const tag = markTag((tokens[index] as Token).content);
+      const end = tag ? closingTag(this.tags, index, tag) : -1;
+      return end < 0 ? null : end;
+    });
   }
 
   text(text: string, marks: readonly Mark[] = this.marks): void {
@@ -150,6 +158,7 @@ class InlineBuilder {
 
   token(tokens: Token[], index: number): void {
     const token = tokens[index] as Token;
+    const inside = this.inside.get(index) ?? null;
     switch (token.type) {
       case "text":
         this.text(token.content);
@@ -173,16 +182,16 @@ class InlineBuilder {
         this.leaf(nodes.hard_break, { markup: token.markup || "\\" });
         break;
       case "em_open":
-        this.open(markTypes.em.create({ markup: token.markup }));
+        this.open(markTypes.em.create({ markup: token.markup, inside }));
         break;
       case "strong_open":
-        this.open(markTypes.strong.create({ markup: token.markup }));
+        this.open(markTypes.strong.create({ markup: token.markup, inside }));
         break;
       case "s_open":
-        this.open(markTypes.strike.create({ markup: token.markup }));
+        this.open(markTypes.strike.create({ markup: token.markup, inside }));
         break;
       case "link_open":
-        this.open(markTypes.link.create(linkAttrs(token)));
+        this.open(markTypes.link.create({ ...linkAttrs(token), inside }));
         break;
       case "em_close":
         this.closeType(markTypes.em);

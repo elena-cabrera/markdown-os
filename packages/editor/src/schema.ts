@@ -363,6 +363,8 @@ export const schema = new Schema({
      * For `ref`, `ref` is the label of `[t][label]`, `""` for `[t][]` and null for `[t]`.
      * For `inline`, `markup` is the `(u "title")` part as written, kept while it still says
      * `href` and `title`.
+     *
+     * `inside`, here and in the emphasis marks: see `nesting.ts`.
      */
     link: {
       attrs: {
@@ -371,6 +373,7 @@ export const schema = new Schema({
         kind: { default: "inline" as "inline" | "ref" | "autolink" | "bare" },
         ref: { default: null as string | null },
         markup: { default: null as string | null },
+        inside: { default: null as string | null },
       },
       inclusive: false,
       parseDOM: [
@@ -393,12 +396,15 @@ export const schema = new Schema({
       ],
     },
     em: {
-      attrs: { markup: { default: "*" as "*" | "_" } },
+      attrs: { markup: { default: "*" as "*" | "_" }, inside: { default: null as string | null } },
       parseDOM: [{ tag: "i" }, { tag: "em" }, { style: "font-style=italic" }],
       toDOM: () => ["em", 0],
     },
     strong: {
-      attrs: { markup: { default: "**" as "**" | "__" } },
+      attrs: {
+        markup: { default: "**" as "**" | "__" },
+        inside: { default: null as string | null },
+      },
       parseDOM: [
         { tag: "strong" },
         { tag: "b" },
@@ -407,7 +413,10 @@ export const schema = new Schema({
       toDOM: () => ["strong", 0],
     },
     strike: {
-      attrs: { markup: { default: "~~" as "~~" | "~" } },
+      attrs: {
+        markup: { default: "~~" as "~~" | "~" },
+        inside: { default: null as string | null },
+      },
       parseDOM: [{ tag: "s" }, { tag: "del" }, { style: "text-decoration=line-through" }],
       toDOM: () => ["s", 0],
     },

@@ -9,20 +9,16 @@ import { CORPUS } from "./helpers.ts";
 /** About 1 MB of mixed markdown: the 100 KB bench fixture ten times over. */
 const ONE_MB = readFileSync(join(CORPUS, "doc-100k.md"), "utf8").repeat(10);
 
-function median(samples: number[]): number {
-  const sorted = [...samples].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] as number;
-}
-
-function time(run: () => void, times = 7): number {
+/** The fastest of `times` runs after a warm-up: other files being tested only make runs slower. */
+function time(run: () => void, times = 15): number {
   run();
-  const samples: number[] = [];
+  let best = Infinity;
   for (let i = 0; i < times; i++) {
     const start = performance.now();
     run();
-    samples.push(performance.now() - start);
+    best = Math.min(best, performance.now() - start);
   }
-  return median(samples);
+  return best;
 }
 
 describe("performance on 1 MB", () => {

@@ -16,6 +16,7 @@ import {
   thematicBreak,
 } from "./adjacency.ts";
 import { append } from "./arrays.ts";
+import { authoredLines } from "./authored.ts";
 import { freeMarker } from "./canonical.ts";
 import { type Chunk, firstLineOrigin, type LinesChunk } from "./chunks.ts";
 import { identical, sameContent } from "./equal.ts";
@@ -320,7 +321,8 @@ class Writer {
           out.push({ kind: "lines", level: record, from: gapStart, to: childRecord.start });
         } else if (
           adjacent
-            ? (changed || prevChanged) &&
+            ? // Blocks that kept their kind still part where they did.
+              !(sameKind(child, childRecord) && sameKind(prev, prevRecord)) &&
               !canFollow(prev, child) &&
               // A block that ran to the end of its container can end with the blank line.
               this.source.lines.content(gapStart - 1).trim() !== ""
@@ -432,7 +434,7 @@ class Writer {
         return this.table(node, pos, record);
       default: {
         const markdown = leafMarkdown(node, record, this.current(), { indentedJoins });
-        return markdown ? this.leafLines(markdown, record) : [];
+        return markdown ? this.leafLines(markdown, record, adjacent) : [];
       }
     }
   }
@@ -450,18 +452,24 @@ class Writer {
    * A rewritten leaf, one chunk per line. Line `i` stands for the block's original line `i` when
    * both are empty, both only spaces or both hold text, so containers give it that line's own
    * prefix (`>>`, a lazy continuation, a tab after a list marker). The spaces of a line holding
-   * nothing else are its container's prefix, not code's: such a line takes a new one.
+   * nothing else are its container's prefix, not code's: such a line takes a new one. Where the
+   * block was, its lines also keep the author's spaces (see `authored.ts`).
    */
-  private leafLines(markdown: string, record: BlockRecord | null): Chunk[] {
+  private leafLines(markdown: string, record: BlockRecord | null, inPlace: boolean): Chunk[] {
     if (!record) return [this.text(markdown)];
     const kind = (text: string) => (emptyLine(text) ? 0 : text.trim() === "" ? 1 : 2);
+    const authored = inPlace ? authoredLines(record, this.source) : null;
     return markdown.split("\n").map((text, i) => {
       const line = record.start + i;
-      const maps =
-        line < record.end && kind(text) === kind(lineAt(this.source, record.parent, line).rest);
-      return maps
-        ? { kind: "text", text: text + this.eol, level: record.parent, line }
-        : { kind: "text", text: text + this.eol, level: null, line: -1 };
+      const original =
+        line < record.end ? lineAt(this.source, record.parent, line).rest : undefined;
+      if (original === undefined || kind(text) !== kind(original))
+        return this.raw((authored?.(text) ?? text) + this.eol);
+      const own = authored?.(text, original);
+      if (own === original)
+        return { kind: "lines", level: record.parent, from: line, to: line + 1 };
+      const eol = this.source.lines.eolOf(line);
+      return { kind: "text", text: (own ?? text) + eol, level: record.parent, line };
     });
   }
 
@@ -789,7 +797,8 @@ class Writer {
       if (inPlace && this.unchanged(row, inPlace)) {
         rows.push({ kind: "lines", level: record, from: inPlace.start, to: inPlace.end });
       } else {
-        const text = rowMarkdown(row, rowRecord, record, this.current()) + this.eol;
+        const eol = inPlace ? this.source.lines.eolOf(inPlace.start) : this.eol;
+        const text = rowMarkdown(row, rowRecord, record, this.current()) + eol;
         rows.push({ kind: "text", text, level: record, line: inPlace ? inPlace.start : -1 });
       }
       if (index === 0) {
@@ -904,6 +913,13 @@ class Writer {
     if (to > from) out += this.source.lines.slice(from, to);
     return out;
   }
+}
+
+/** Whether `node` is still what its record says but for its content: same type, same style. */
+function sameKind(node: Node, record: BlockRecord | null): boolean {
+  if (record?.node.type !== node.type) return false;
+  const kind = (block: Node) => JSON.stringify({ ...block.attrs, sid: null });
+  return kind(node) === kind(record.node);
 }
 
 /** Whether a container's blocks had a blank line between two of them in the source. */

@@ -272,24 +272,28 @@ describe("formatting around a tag around a line break", () => {
 });
 
 describe("letters written back as references", () => {
-  /** Median time, after a warm-up, to write a paragraph of `size` characters where every emphasis needs one. */
-  function saveTime(size: number): number {
+  /** A paragraph of `size` characters where every emphasis needs one. */
+  function paragraph(size: number): Node {
     const em = m.em.create();
     const content: Node[] = [];
     for (let i = 0; i * 6 < size; i++)
       content.push(text(`x${i % 10}`), text("(y)", [em]), text(" "));
-    const doc = n.doc.create(null, n.paragraph.create(null, content));
-    const { source } = parseMarkdown("");
-    const times: number[] = [];
-    for (let run = 0; run < 6; run++) {
-      const start = performance.now();
-      serializeMarkdown(doc, source);
-      if (run > 0) times.push(performance.now() - start);
-    }
-    return times.sort((a, b) => a - b)[2] as number;
+    return n.doc.create(null, n.paragraph.create(null, content));
   }
 
   it("take time in proportion to the paragraph, not to its square", () => {
-    expect(saveTime(50_000) / saveTime(6_250)).toBeLessThan(20);
+    const { source } = parseMarkdown("");
+    const sizes = [6_250, 50_000].map((size) => ({ doc: paragraph(size), best: Infinity }));
+    // The fastest of several runs taken in turns: a busy machine only makes runs slower.
+    for (let run = 0; run < 8; run++) {
+      for (const size of sizes) {
+        const start = performance.now();
+        serializeMarkdown(size.doc, source);
+        size.best = Math.min(size.best, performance.now() - start);
+      }
+    }
+    const [short, long] = sizes.map(({ best }) => best) as [number, number];
+    // Eight times the text: about 8, and 64 if it grew with the square.
+    expect(long / short).toBeLessThan(28);
   });
 });

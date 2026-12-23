@@ -35,14 +35,13 @@ function opensCodeSpan(text: string, link: { index: number; raw: string }): bool
 }
 
 const match = md.linkify.match.bind(md.linkify);
-md.linkify.match = (text) => {
-  const links = match(text);
-  return (
-    links?.filter(
-      (link) => (link.schema !== "" || /^www\./i.test(link.raw)) && !opensCodeSpan(text, link),
-    ) ?? null
+md.linkify.match = (text) =>
+  (match(text) ?? []).filter(
+    (link) => (link.schema !== "" || /^www\./i.test(link.raw)) && !opensCodeSpan(text, link),
   );
-};
+// markdown-it asks this of the source of a whole block before looking at its texts, where an
+// address that ends at the `_` closing its emphasis is not one: only `match` decides.
+md.linkify.test = (text) => /:\/\/|www\.|@/i.test(text);
 const matchAtStart = md.linkify.matchAtStart.bind(md.linkify);
 md.linkify.matchAtStart = (text) => {
   const link = matchAtStart(text);

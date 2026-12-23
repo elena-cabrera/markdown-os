@@ -14,6 +14,7 @@ import { imageFromHtml } from "./inline-parse.ts";
 import { literalSource, sourceless } from "./inline-source.ts";
 import { lineFeeds } from "./lines.ts";
 import { md } from "./md.ts";
+import { outerFirst } from "./nesting.ts";
 import { Output } from "./output.ts";
 import type { ParseEnv } from "./source.ts";
 
@@ -121,13 +122,14 @@ function sameMarks(a: readonly Mark[], b: readonly Mark[]): boolean {
   return a.length === b.length && a.every((mark) => mark.isInSet(b));
 }
 
-/** `content` as a code span. */
-function codeSpan(content: string, table: boolean): string {
-  let size = 1;
-  while (new RegExp(`(?:^|[^\`])\`{${size}}(?:[^\`]|$)`).test(content)) size++;
+/** `content` as a code span, with as many backticks as `markup` had when they will do. */
+function codeSpan(content: string, table: boolean, markup: string): string {
+  const fits = (size: number) => !new RegExp(`(?:^|[^\`])\`{${size}}(?:[^\`]|$)`).test(content);
+  let size = /^`*/.exec(markup)?.[0].length ?? 0;
+  if (!size || !fits(size)) for (size = 1; !fits(size); ) size++;
   const fence = "`".repeat(size);
-  // Only spaces (U+0020) are stripped, and not from a span of nothing else.
-  const needed = /^[` \r\n]|[` \r\n]$/.test(content);
+  // A space is stripped from both ends or from none, and not from a span of nothing else.
+  const needed = /^`|`$|^[ \r\n][\s\S]*[ \r\n]$/.test(content);
   const pad = needed && /[^ ]/.test(content) ? " " : "";
   const body = table ? content.replace(/\|/g, "\\|") : content;
   return fence + pad + body + pad + fence;
@@ -392,38 +394,73 @@ class InlineWriter {
     this.rewrite(end - 1, end, (dangling ? "\\" : "") + entity);
   }
 
-  /** Writes a whole `<url>` or bare URL link in one go when its text is the URL itself. */
+  /**
+   * Writes a whole `<url>` or bare URL link in one go when its text is the URL itself, inside
+   * whatever formatting is around it.
+   */
   private autolink(index: number): boolean {
     const node = this.children[index] as Node;
     const link = node.marks.find((mark) => mark.type.name === "link");
-    if (!node.isText || !link || node.marks.length !== 1) return false;
+    if (!node.isText || !link) return false;
+    const around = markupMarks(node).filter((mark) => mark !== link);
+    if (around.length !== node.marks.length - 1) return false;
     const next = this.children[index + 1];
     if (next && link.isInSet(next.marks)) return false;
     const { kind, href } = link.attrs;
     const text = node.text as string;
-    if (
-      kind === "autolink" &&
-      (href === text || href === `mailto:${text}`) &&
-      !/[\s<>]/.test(text)
-    ) {
-      this.syncMarks([], index);
+    const angled = (href === text || href === `mailto:${text}`) && !/[\s<>]/.test(text);
+    if (kind === "autolink" && angled) {
+      this.syncMarks(around, index);
       this.emit(`<${text}>`);
       return true;
     }
     // The most careful level writes a bare URL as a link: what follows it can still extend it.
-    if (kind !== "bare" || this.level === 2) return false;
-    // Checked with its neighbours: `qwww.a.b` or `www.a.b1.` would not be the same link, and
-    // markdown-it does not linkify right after an escape or entity.
-    if (this.endsInEscapeOrReference()) return false;
-    const before = this.out.slice(this.out.lineStart());
-    const after = next?.isText ? (next.text as string) : "";
-    const start = before.length;
-    const first = md.linkify.match(before + text + after)?.find((link) => link.lastIndex > start);
-    if (first?.index !== start || first.lastIndex !== start + text.length || first.url !== href)
+    if (kind !== "bare" || this.level === 2 || !this.readsBare(text, href, around, next))
       return false;
-    this.syncMarks([], index);
+    this.syncMarks(around, index);
     this.emit(text);
     return true;
+  }
+
+  /**
+   * Whether `text`, written next with the marks `around` it, reads as a bare link to `href`.
+   * markdown-it links in two ways: an address with `://` from the source as it goes, markup
+   * after it too (`https://a.b/c_` takes the `_` that would close emphasis), and any other in
+   * the run of text it is in (`qwww.a.b` or `www.a.b1.` would not be the same link).
+   */
+  private readsBare(text: string, href: string, around: readonly Mark[], next?: Node): boolean {
+    const target = next ? markupMarks(next) : [];
+    const closing = around.filter((mark) => !mark.isInSet(target));
+    const opening = target.filter((mark) => !mark.isInSet(around));
+    const plain = next?.isText && !hasMark(next, "code") ? (next.text as string) : null;
+    const markupAfter =
+      closing
+        .reverse()
+        .map((mark) => this.closingMarkup(mark))
+        .join("") + opening.map(openingChar).join("");
+    const markupBefore =
+      around.some((mark) => !this.stack.some((open) => open.mark.eq(mark))) ||
+      this.stack.some((open) => !open.mark.isInSet(around));
+    const before = markupBefore ? "" : this.out.slice(this.out.lineStart());
+
+    if (/^[a-z][a-z0-9.+-]*:\/\//i.test(text) && !/[a-z0-9.+-]$/i.test(before)) {
+      const after = plain ?? (next && (next.isText ? "`" : firstWritten(next))) ?? "";
+      const found = md.linkify.matchAtStart(text + markupAfter + after);
+      if (found) return found.url.replace(/\*+$/, "") === text && href === text;
+    }
+    // Text right after an escape or entity is not linked.
+    if (!markupBefore && this.endsInEscapeOrReference()) return false;
+    const start = before.length;
+    const first = md.linkify
+      .match(before + text + (markupAfter ? "" : (plain ?? "")))
+      ?.find((found) => found.lastIndex > start);
+    return first?.index === start && first.lastIndex === start + text.length && first.url === href;
+  }
+
+  /** What closes `mark`, open already or about to be. */
+  private closingMarkup(mark: Mark): string {
+    if (mark.type.name === "html_tag") return mark.attrs.close;
+    return this.stack.find((open) => open.mark.eq(mark))?.markup ?? this.delimiter(mark);
   }
 
   private endsInEscapeOrReference(): boolean {
@@ -495,6 +532,18 @@ class InlineWriter {
   }
 
   /**
+   * The marks of `target` that open at the child at `index`, outermost first: the longest, and
+   * of those over the same text the one that goes outside (see `nesting.ts`).
+   */
+  private opening(target: readonly Mark[], index: number): Mark[] {
+    const opening = target.filter((mark) => !this.stack.some((open) => open.mark.eq(mark)));
+    if (opening.length < 2) return opening;
+    const reach = new Map(opening.map((mark) => [mark, this.reach(mark, index)]));
+    const length = (mark: Mark) => reach.get(mark) as number;
+    return opening.sort((a, b) => length(b) - length(a) || outerFirst(a, b));
+  }
+
+  /**
    * Closes the open marks the child at `index` does not have and opens the ones it adds, the
    * longest-running first so that they nest (`***a* b**`).
    */
@@ -506,10 +555,7 @@ class InlineWriter {
     )
       keep++;
     while (this.stack.length > keep) this.closeMark(this.stack.pop() as OpenMark);
-    const opening = target.filter((mark) => !this.stack.some((open) => open.mark.eq(mark)));
-    const reach = new Map(opening.map((mark) => [mark, this.reach(mark, index)]));
-    opening.sort((a, b) => (reach.get(b) as number) - (reach.get(a) as number));
-    for (const mark of opening) this.openMark(mark, index);
+    for (const mark of this.opening(target, index)) this.openMark(mark, index);
   }
 
   /**
@@ -571,11 +617,8 @@ class InlineWriter {
     const top = this.stack[this.stack.length - 1];
     // Closing any mark closes every mark opened after it first.
     if (top && this.stack.some((open) => !open.mark.isInSet(target))) return closingChar(top);
-    const opening = target.filter((mark) => !this.stack.some((open) => open.mark.eq(mark)));
-    if (opening.length) {
-      const reach = (mark: Mark) => this.reach(mark, index + 1);
-      return openingChar(opening.reduce((a, b) => (reach(b) > reach(a) ? b : a)));
-    }
+    const first = this.opening(target, index + 1)[0];
+    if (first) return openingChar(first);
     // A cell's text is followed by the `|` closing it.
     if (!next) return this.context === "cell" ? "|" : "";
     if (next.type.name === "hard_break" && this.htmlBreak(next, index + 1)) return "<";
@@ -674,7 +717,7 @@ class InlineWriter {
           node.marks.some((mark) => mark.type.name === "code" && mark.attrs.markup === markup),
         );
     if (kept) this.emit(this.context === "cell" ? markup.replace(/\|/g, "\\|") : markup);
-    else this.emit(codeSpan(content, this.context === "cell"));
+    else this.emit(codeSpan(content, this.context === "cell", this.level < 2 ? markup : ""));
     return end;
   }
 
@@ -814,7 +857,8 @@ class InlineWriter {
         if (this.context !== "block" || (this.level > 0 && opensBlock(this.children[index + 1])))
           this.emit(" ");
         else {
-          this.protectTrailingWhitespace();
+          // Only spaces are dropped at the end of a line.
+          if (this.last !== "\t" || this.level > 0) this.protectTrailingWhitespace();
           this.newline();
         }
         break;
