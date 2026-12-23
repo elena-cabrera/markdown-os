@@ -139,6 +139,39 @@ describe("autosave", () => {
 });
 
 describe("conflicts and external changes", () => {
+  it.each(["read", "compared"])("asks once when a save meets the change being %s", async (step) => {
+    const { workspace, platform, editor, prompts, type } = await startWorkspace({ "a.md": "A" });
+    await workspace.open("a.md");
+    const unanswered = (question: string) => () => {
+      prompts.asked.push(question);
+      return new Promise<never>(() => {});
+    };
+    prompts.conflict = unanswered("conflict");
+    prompts.reloadExternal = unanswered("reload");
+    platform.holdWrites = true;
+    type("mine");
+    await afterAutosave();
+    platform.externalWrite("a.md", "theirs");
+    let finish = () => {};
+    const slow = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    if (step === "read") {
+      const read = platform.readDoc.bind(platform);
+      platform.readDoc = (path) => slow.then(() => read(path));
+    } else {
+      const markdown = editor.markdown.bind(editor);
+      editor.markdown = (session) => slow.then(() => markdown(session));
+    }
+    void workspace.handleEvent({ type: "doc-changed", path: "a.md" });
+    platform.release();
+    await tick();
+    expect(prompts.asked).toEqual(["conflict"]);
+    finish();
+    await tick();
+    expect(prompts.asked).toEqual(["conflict"]);
+  });
+
   it("asks before overwriting a file changed on disk, and overwrites on Save My Changes", async () => {
     const { workspace, platform, prompts, type } = await startWorkspace({ "a.md": "A" });
     await workspace.open("a.md");

@@ -478,7 +478,7 @@ export class Workspace {
     } catch {
       return;
     }
-    if (disk.revision === doc.revision) return;
+    if (doc.askingAboutDisk || disk.revision === doc.revision) return;
     doc.deleted.value = false;
     if (disk.text === doc.savedText) {
       doc.revision = disk.revision;
@@ -493,6 +493,8 @@ export class Workspace {
       doc.markSynced(disk.text, disk.revision);
       return;
     }
+    // A save that ran meanwhile may have met the same change.
+    if (doc.askingAboutDisk) return;
     if (doc !== this.active.value) {
       doc.externalPending = true;
       return;
