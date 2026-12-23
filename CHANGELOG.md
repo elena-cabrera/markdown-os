@@ -12,11 +12,11 @@ new; your files, the features and the shortcuts stay the same.
 ### Faster
 
 - The desktop app is a native Tauri app using the system webview, instead of Electron with a
-  bundled Python server. It shows a usable window in about 0.4 s instead of 5.6 s, uses about a
-  quarter of the memory at idle, and the installer is 7 MB instead of 122 MB.
+  bundled Python server. It shows a usable window in about a quarter of a second instead of
+  5.6 s, uses less than a quarter of the memory, and the installer is 7.5 MB instead of 122 MB.
 - Opening a 1 MB document takes a fraction of a second instead of about 45 seconds, and typing in
   it no longer converts the whole document on every key press.
-- The web app loads about a tenth of the JavaScript it used to before you can type.
+- The web app loads about an eighth of the JavaScript it used to before you can type.
 
 ### Your files are left alone
 
