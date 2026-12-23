@@ -414,6 +414,9 @@
 
 /* Desktop update notice. */
 .update-banner {
+  /* Over the empty state, which covers the whole document area. */
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: space-between;

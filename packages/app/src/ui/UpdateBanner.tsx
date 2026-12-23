@@ -10,6 +10,9 @@ type Step =
   | { name: "downloading"; percent: number | null }
   | { name: "failed"; message: string };
 
+/** The app may stay open for days, so it does not look only when it starts. */
+const LOOK_AGAIN_MS = 60 * 60 * 1000;
+
 /**
  * Desktop: a newer release exists. "Update and restart" installs it; "Not now" hides the notice
  * until the next version. A copy that cannot replace itself offers the download page instead.
@@ -23,17 +26,20 @@ export function UpdateBanner() {
   useEffect(() => {
     const check = platform.checkForUpdate;
     if (!check) return;
-    check()
-      .then(async (found) => {
-        if (!found || readPref(PREF_KEYS.dismissedUpdate) === found.version) return;
-        const installs =
-          platform.downloadUpdate &&
-          platform.installUpdate &&
-          (await platform.canInstallUpdate?.());
-        step.value = { name: installs ? "offered" : "blocked" };
-        update.value = found;
-      })
-      .catch(() => undefined);
+    const look = async () => {
+      const found = await check();
+      if (!found || readPref(PREF_KEYS.dismissedUpdate) === found.version) return;
+      const installs =
+        platform.downloadUpdate && platform.installUpdate && (await platform.canInstallUpdate?.());
+      // Leaves alone a notice that is up already, and an update under way.
+      if (update.value?.version === found.version || step.value.name === "downloading") return;
+      step.value = { name: installs ? "offered" : "blocked" };
+      update.value = found;
+    };
+    const run = () => void look().catch(() => undefined);
+    run();
+    const timer = setInterval(run, LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
   }, [platform]);
 
   const found = update.value;

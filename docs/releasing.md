@@ -123,10 +123,11 @@ already has, so a partial upload needs a new version).
 
 ## Updates
 
-The desktop app uses the official Tauri updater (`tauri-plugin-updater`). It reads
-`https://github.com/elena-cabrera/markdown-os/releases/latest/download/latest.json`, and when that
-announces a newer version it offers **Update and restart**. Nothing is downloaded or installed
-before the user clicks it.
+The desktop app asks GitHub for the latest release when it starts and every hour while it is open
+(2.0.0 and 2.0.1: once a day, at the start). When that is newer it offers **Update and restart**.
+Nothing is downloaded or installed before the user clicks it; then the official Tauri updater
+(`tauri-plugin-updater`) reads
+`https://github.com/elena-cabrera/markdown-os/releases/latest/download/latest.json`.
 
 - `latest.json` lists, for `darwin-aarch64`, `darwin-x86_64` (both the universal
   `.app.tar.gz`) and `windows-x86_64` (the NSIS setup), a URL pinned to the release's tag and a

@@ -242,7 +242,7 @@ const BANNER = `(document.querySelector(".update-banner")?.textContent ?? "")`;
 const button = (label: string) =>
   `[...document.querySelectorAll(".update-banner button")].find((b) => b.textContent === ${JSON.stringify(label)})`;
 
-/** Makes the page find 99.0.0 on its daily check, then reloads it to show the notice. */
+/** Makes the page find 99.0.0 in its last check, then reloads it to show the notice. */
 async function offerUpdate(desktop: DesktopApp): Promise<void> {
   const check = JSON.stringify({ at: Date.now(), latest: { version: NEXT, url: RELEASE_PAGE } });
   await desktop.eval(`localStorage.removeItem("markdown-os-dismissed-update") ?? true`);
