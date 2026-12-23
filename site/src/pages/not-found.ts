@@ -11,7 +11,7 @@ export function notFound(site: Site): string {
     site,
     {
       path: "/404",
-      title: "Page not found | Markdown-OS",
+      title: "Page not found | markdown-os",
       description: "This page does not exist.",
       noindex: true,
     },

@@ -19,10 +19,3 @@ export const STABLE_ASSET: Record<Os, string> = {
   mac: "markdown-os-macos-universal.dmg",
   windows: "markdown-os-windows-x64-setup.exe",
 };
-
-export const OS_NAME: Record<Os, string> = { mac: "macOS", windows: "Windows" };
-
-export const REQUIREMENTS: Record<Os, string> = {
-  mac: "macOS 11 Big Sur or later, on Apple silicon or Intel",
-  windows: "Windows 10 or 11, 64-bit",
-};

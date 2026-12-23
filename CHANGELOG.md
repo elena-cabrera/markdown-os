@@ -4,6 +4,17 @@ Each release has a section headed `## <version> (<date>)`. The release workflow 
 text of that section as the GitHub release notes, and refuses a tag whose section is missing or
 still says "unreleased".
 
+## 2.0.1 (2026-12-23)
+
+- Paragraphs fill the page. A file wrapped by hand at a fixed width used to show each of its lines
+  on its own, with a gap on the right; now a single newline reads as a space, as on GitHub. The
+  file keeps its newlines. Line breaks (two spaces or a backslash at the end of a line, `<br>`,
+  Shift+Enter) are shown as before.
+- Opening a file no longer leaves the caret of the previous document painted over the new one, at
+  the size of its old paragraph.
+- Find matches text that goes on in the next line of the file.
+- Code blocks are highlighted in more than 180 languages, up from 39.
+
 ## 2.0.0 (2026-12-23)
 
 Markdown-OS 2 is a rewrite for speed. The editor, the desktop app and the command line tool are

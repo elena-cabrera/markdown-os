@@ -18,8 +18,8 @@ themes, autosave and PDF export.
 | macOS 11 or later, Apple silicon or Intel | [markdown-os-macos-universal.dmg](https://markdown-os.elenacabrera.xyz/download/mac) |
 | Windows 10 or 11, 64-bit | [markdown-os-windows-x64-setup.exe](https://markdown-os.elenacabrera.xyz/download/windows) |
 
-Every release, with checksums (`SHA256SUMS`), is on the
-[downloads page](https://markdown-os.elenacabrera.xyz/downloads) and on
+Every release is on the [downloads page](https://markdown-os.elenacabrera.xyz/downloads) and, with
+checksums (`SHA256SUMS`), on
 [GitHub Releases](https://github.com/elena-cabrera/markdown-os/releases).
 
 ### Updates

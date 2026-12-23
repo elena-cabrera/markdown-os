@@ -5,6 +5,9 @@ export interface Match {
   to: number;
 }
 
+/** An inline atom in the text searched: a newline in the file reads as a space, others never match. */
+const leafText = (leaf: Node) => (leaf.type.name === "soft_break" ? " " : "\ufffc");
+
 /**
  * Case-insensitive literal matches of `query` in the textblocks between `from` and `to`.
  * Each textblock is searched as plain text with formatting ignored, so a match can span bold
@@ -15,7 +18,7 @@ export function findInRange(doc: Node, needle: string, from = 0, to = doc.conten
   if (!needle) return matches;
   doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true;
-    const text = node.textBetween(0, node.content.size, undefined, "\ufffc");
+    const text = node.textBetween(0, node.content.size, undefined, leafText);
     const haystack = lower(text);
     const start = pos + 1;
     for (

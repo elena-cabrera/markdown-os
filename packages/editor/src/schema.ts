@@ -251,13 +251,17 @@ export const schema = new Schema({
     table_cell: cellSpec("td", "cell"),
 
     text: { group: "inline" },
-    /** A newline inside a paragraph. Shown as a line break, written back as a newline. */
+    /**
+     * A newline inside a paragraph. It reads as a space, so a file wrapped by hand at a fixed
+     * width fills the page, and is written back as a newline.
+     */
     soft_break: {
       group: "inline",
       inline: true,
       selectable: false,
-      toDOM: () => ["br", { "data-soft": "" }],
-      parseDOM: [{ tag: "br[data-soft]", priority: 60 }],
+      leafText: () => " ",
+      toDOM: () => ["span", { class: "md-soft-break" }, " "],
+      parseDOM: [{ tag: "span.md-soft-break" }],
     },
     /** `markup` is the source of the break: two or more spaces, a backslash, or a `<br>` tag. */
     hard_break: {

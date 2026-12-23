@@ -27,6 +27,38 @@ function inView(el: Element | null | undefined): boolean {
   return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
 }
 
+describe("the caret when another document is shown", () => {
+  /** What holds the caret: the block, null for none, or the document itself when it is astray. */
+  const caretIn = () => {
+    const node = getSelection()?.focusNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    return element?.closest(".md-doc > *, .md-doc")?.tagName ?? null;
+  };
+  const docs = { H1: "# Title\n\ntext\n", UL: "- one\n- two\n", P: "text\n\nmore\n" };
+
+  for (const [tag, text] of Object.entries(docs)) {
+    it(`goes to the first block (${tag}) of an editor with the focus`, async () => {
+      h = setup("");
+      await userEvent.click(h.dom());
+      h.editor.show(h.editor.createSession(text));
+      await nextFrame();
+      expect(caretIn()).toBe(tag);
+    });
+
+    it(`leaves nothing behind without it, and is in the first block (${tag}) on focus`, async () => {
+      h = setup("");
+      await userEvent.click(h.dom());
+      h.editor.show(null);
+      h.editor.show(h.editor.createSession(text));
+      await nextFrame();
+      expect(document.activeElement).toBe(document.body);
+      expect(caretIn()).toBeNull();
+      h.dom().focus();
+      await expect.poll(caretIn).toBe(tag);
+    });
+  }
+});
+
 describe("find", () => {
   it("counts matches, marks them and steps through them with scrolling", async () => {
     h = setup(longDoc());
