@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, type FolderNode, filterTree, treeOrder } from "../../src/lib/tree.ts";
+import {
+  buildTree,
+  type FolderNode,
+  filterTree,
+  flattenTree,
+  treeOrder,
+} from "../../src/lib/tree.ts";
 
 function shape(folder: FolderNode): unknown[] {
   return folder.children.map((child) =>
@@ -52,5 +58,21 @@ describe("filterTree", () => {
 
   it("returns the tree unchanged for a blank query", () => {
     expect(filterTree(tree, "  ")).toBe(tree);
+  });
+});
+
+describe("flattenTree", () => {
+  it("lists rows in display order with their level and place, skipping closed folders", () => {
+    const tree = buildTree(["a/x.md", "a/y.md", "b/z.md", "top.md"]);
+    const rows = flattenTree(tree, (folder) => folder.path !== "b");
+    expect(
+      rows.map((row) => [row.node.name, row.level, row.position, row.siblings, row.expanded]),
+    ).toEqual([
+      ["a", 1, 1, 3, true],
+      ["x.md", 2, 1, 2, false],
+      ["y.md", 2, 2, 2, false],
+      ["b", 1, 2, 3, false],
+      ["top.md", 1, 3, 3, false],
+    ]);
   });
 });

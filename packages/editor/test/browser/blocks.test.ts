@@ -33,6 +33,12 @@ function element(selector: string): HTMLElement {
   return el;
 }
 
+/** Block buttons are made once the block is near the viewport, on the next frame. */
+async function control(selector: string): Promise<HTMLElement> {
+  await expect.poll(() => h.mount.querySelector(selector)).not.toBeNull();
+  return element(selector);
+}
+
 describe("atomic blocks", () => {
   it("Delete at the end of a paragraph selects the next block, a second Delete removes it", async () => {
     await setupMath();
@@ -79,7 +85,7 @@ describe("atomic blocks", () => {
 
   it("the remove button deletes the block and undo brings it back", async () => {
     h = setup("```js\nlet a\n```");
-    await userEvent.click(element('.md-code-block [aria-label="Remove code block"]'));
+    await userEvent.click(await control('.md-code-block [aria-label="Remove code block"]'));
     expect(h.doc().firstChild?.type.name).not.toBe("code_block");
     h.editor.run("undo");
     expect(h.doc().firstChild?.type.name).toBe("code_block");
@@ -97,6 +103,7 @@ describe("atomic blocks", () => {
   it("the language label changes the code block's info string", async () => {
     h = setup("```js\nlet a\n```");
     h.answers.push({ language: "python" });
+    await control(".md-code-actions button");
     await userEvent.click(element(".md-code-language"));
     await expect.poll(() => h.doc().firstChild?.attrs.info).toBe("python");
   });
@@ -115,7 +122,7 @@ describe('"+" handles', () => {
 
   it("showing a handle moves nothing, so the block's buttons stay under the pointer", async () => {
     h = setup("```mermaid\ngraph TD\n  A --> B\n```\n\nafter");
-    const button = element('.md-mermaid [aria-label="View diagram fullscreen"]');
+    const button = await control('.md-mermaid [aria-label="View diagram fullscreen"]');
     const top = button.getBoundingClientRect().top;
     await userEvent.hover(button);
     await expect.poll(() => h.mount.querySelector(".md-gap-handle.is-before")).not.toBeNull();

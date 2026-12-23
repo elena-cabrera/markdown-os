@@ -1,9 +1,10 @@
 import { useComputed, useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
-import { buildTree, type FolderNode, filterTree } from "../lib/tree.ts";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { buildTree, filterTree, flattenTree, type TreeRow } from "../lib/tree.ts";
 import { deleteFile, newFile, renamePath } from "./actions.ts";
 import { useApp } from "./app-context.ts";
 import { PencilIcon, PlusIcon, RefreshIcon, SearchIcon, TrashIcon } from "./icons.tsx";
+import { useRowWindow } from "./row-window.ts";
 
 interface MenuTarget {
   path: string;
@@ -23,6 +24,31 @@ export function FileTree() {
   const shown = useComputed(() => filterTree(tree.value, query.value));
   const activePath = workspace.active.value?.path.value;
   const searching = query.value.trim() !== "";
+  const rows = useComputed(() =>
+    shown.value
+      ? flattenTree(
+          shown.value,
+          (folder) => query.value.trim() !== "" || !closed.value.has(folder.path),
+        )
+      : [],
+  );
+  const focused = useSignal(-1);
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
+  const count = rows.value.length;
+  const activeIndex = rows.value.findIndex((row) => row.node.path === activePath);
+  const rowWindow = useRowWindow(scroller, count, [
+    0,
+    count - 1,
+    activeIndex,
+    focused.value - 1,
+    focused.value,
+    focused.value + 1,
+  ]);
+
+  // The open file's row (always rendered) is scrolled into view when it changes.
+  useLayoutEffect(() => {
+    scroller?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [activePath, scroller]);
 
   const refresh = async () => {
     refreshing.value = true;
@@ -45,58 +71,65 @@ export function FileTree() {
       openMenu(event, path, isFile);
   };
 
-  const renderFolder = (folder: FolderNode) => (
-    <ul role={folder.path ? "group" : "tree"} aria-label={folder.path ? undefined : "Files"}>
-      {folder.children.map((node) => {
-        if (node.type === "file") {
-          return (
-            <li key={node.path} role="none">
-              <button
-                type="button"
-                role="treeitem"
-                class="tree-file"
-                aria-current={node.path === activePath ? "page" : undefined}
-                data-tooltip={node.path}
-                onClick={() => {
-                  layout.drawerOpen.value = false;
-                  void workspace.open(node.path);
-                }}
-                onContextMenu={(event) => openMenu(event, node.path, true)}
-                onKeyDown={(event) => onRowKey(event, node.path, true)}
-              >
-                {node.name}
-              </button>
-            </li>
-          );
-        }
-        const expanded = searching || !closed.value.has(node.path);
-        return (
-          <li key={node.path} role="none">
-            <button
-              type="button"
-              role="treeitem"
-              class="tree-folder"
-              aria-expanded={expanded}
-              onClick={() => {
-                if (searching) return;
-                const next = new Set(closed.value);
-                if (!next.delete(node.path)) next.add(node.path);
-                closed.value = next;
-              }}
-              onContextMenu={(event) => openMenu(event, node.path, false)}
-              onKeyDown={(event) => onRowKey(event, node.path, false)}
-            >
-              <span class="tree-folder-icon" aria-hidden="true">
-                {expanded ? "▼" : "▶"}
-              </span>
-              <span>{node.name}</span>
-            </button>
-            {expanded && node.children.length > 0 && renderFolder(node)}
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const toggle = (path: string) => {
+    if (searching) return;
+    const next = new Set(closed.value);
+    if (!next.delete(path)) next.add(path);
+    closed.value = next;
+  };
+
+  /** `gap`: rows not rendered just before this one. */
+  const renderRow = (row: TreeRow, index: number, gap: number) => {
+    const { node } = row;
+    const common = {
+      type: "button" as const,
+      role: "treeitem" as const,
+      "aria-level": row.level,
+      "aria-posinset": row.position,
+      "aria-setsize": row.siblings,
+      onContextMenu: (event: MouseEvent) => openMenu(event, node.path, node.type === "file"),
+      onKeyDown: (event: KeyboardEvent) => onRowKey(event, node.path, node.type === "file"),
+    };
+    return (
+      <li
+        key={node.path}
+        role="none"
+        data-row={index}
+        style={{
+          "--tree-level": row.level - 1,
+          marginTop: gap ? `${gap * rowWindow.pitch + 2}px` : undefined,
+        }}
+      >
+        {node.type === "file" ? (
+          <button
+            {...common}
+            class="tree-file"
+            aria-current={node.path === activePath ? "page" : undefined}
+            data-tooltip={node.path}
+            onClick={() => {
+              layout.drawerOpen.value = false;
+              void workspace.open(node.path);
+            }}
+          >
+            {node.name}
+          </button>
+        ) : (
+          <button
+            {...common}
+            class="tree-folder"
+            aria-expanded={row.expanded}
+            data-tooltip={node.path}
+            onClick={() => toggle(node.path)}
+          >
+            <span class="tree-folder-icon" aria-hidden="true">
+              {row.expanded ? "▼" : "▶"}
+            </span>
+            <span class="tree-folder-name">{node.name}</span>
+          </button>
+        )}
+      </li>
+    );
+  };
 
   let body = null;
   if (workspace.files.value.length === 0) {
@@ -104,7 +137,25 @@ export function FileTree() {
   } else if (!shown.value || shown.value.children.length === 0) {
     body = <p class="sidebar-note">No matching files</p>;
   } else {
-    body = renderFolder(shown.value);
+    body = (
+      <ul
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: an ARIA tree of list items, as before
+        role="tree"
+        aria-label="Files"
+        onFocusIn={(event) => {
+          const row = (event.target as HTMLElement).closest<HTMLElement>("[data-row]");
+          focused.value = row ? Number(row.dataset.row) : -1;
+        }}
+        onFocusOut={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused.value = -1;
+        }}
+      >
+        {rowWindow.indices.map((index, i) => {
+          const row = rows.value[index];
+          return row && renderRow(row, index, index - (rowWindow.indices[i - 1] ?? -1) - 1);
+        })}
+      </ul>
+    );
   }
 
   return (
@@ -143,7 +194,7 @@ export function FileTree() {
           <PlusIcon />
         </button>
       </div>
-      <nav class="file-tree" aria-label="Files">
+      <nav class="file-tree" aria-label="Files" ref={setScroller}>
         {body}
       </nav>
       {menu.value && (

@@ -57,6 +57,18 @@
   content-visibility: visible;
 }
 
+/* Blocks not laid out yet in a long document (view/deferred-layout.ts). */
+.md-doc > .md-deferred {
+  /* biome-ignore lint/complexity/noImportantStyles: blocks with a display of their own are hidden too */
+  display: none !important;
+}
+
+/* The height still hidden. Scroll anchoring must not follow it down as blocks above it are laid
+ * out, or a scroll into it would end at the end of the document. */
+.md-deferred-space {
+  overflow-anchor: none;
+}
+
 .md-doc > :first-child {
   margin-top: 0;
 }

@@ -2,8 +2,9 @@ import type { Node } from "prosemirror-model";
 import type { EditorView, NodeView } from "prosemirror-view";
 import type { EditorContext } from "../context.ts";
 import { copyText, flashCopied, h, iconButton } from "../ui/dom.ts";
+import { laysOutInParts } from "./deferred-layout.ts";
 import { registerGapHost } from "./gap-handles.ts";
-import { renderMath } from "./lazy/math.ts";
+import { loadAllMathFonts, renderMath } from "./lazy/math.ts";
 import { deleteNodeAt, setNodeAttrs } from "./node-actions.ts";
 
 /** Display or inline math, rendered with KaTeX when near the viewport, edited in a form. */
@@ -22,33 +23,19 @@ export class MathView implements NodeView {
   ) {
     this.output = h(display ? "div" : "span", { class: "md-math-output" }, this.tex);
     if (display) {
-      const actions = h(
-        "div",
-        { class: "md-math-actions" },
-        iconButton({
-          icon: "trash",
-          label: "Remove equation",
-          className: "md-danger",
-          onClick: () => deleteNodeAt(this.view, this.getPos()),
-        }),
-        iconButton({ icon: "edit", label: "Edit equation", onClick: () => this.edit() }),
-      );
-      const copy = iconButton({
-        icon: "copy",
-        label: "Copy LaTeX",
-        onClick: () => copyText(this.tex).then(() => flashCopied(copy, "Copy LaTeX")),
-      });
-      actions.append(copy);
-      this.dom = h(
-        "div",
-        { class: "md-math md-gap-host", contenteditable: "false" },
-        this.output,
-        actions,
-      );
+      this.dom = h("div", { class: "md-math md-gap-host", contenteditable: "false" }, this.output);
       registerGapHost(this.dom, getPos);
     } else {
       this.dom = h("span", { class: "md-math-inline", contenteditable: "false" }, this.output);
     }
+    context.visibility.whenNear(this.dom, () => {
+      this.addControls();
+      void this.render();
+    });
+  }
+
+  /** Controls are made when the equation first comes near the viewport. */
+  private addControls() {
     // A click (not the end of a drag) on the formula opens the editor.
     this.output.addEventListener("mousedown", (event) => {
       this.pointerDown = { x: event.clientX, y: event.clientY };
@@ -59,7 +46,26 @@ export class MathView implements NodeView {
       if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4)
         void this.edit();
     });
-    context.visibility.whenNear(this.dom, () => void this.render());
+    if (!this.display) return;
+    const copy = iconButton({
+      icon: "copy",
+      label: "Copy LaTeX",
+      onClick: () => copyText(this.tex).then(() => flashCopied(copy, "Copy LaTeX")),
+    });
+    this.dom.append(
+      h(
+        "div",
+        { class: "md-math-actions" },
+        iconButton({
+          icon: "trash",
+          label: "Remove equation",
+          className: "md-danger",
+          onClick: () => deleteNodeAt(this.view, this.getPos()),
+        }),
+        iconButton({ icon: "edit", label: "Edit equation", onClick: () => this.edit() }),
+        copy,
+      ),
+    );
   }
 
   private get tex(): string {
@@ -70,6 +76,8 @@ export class MathView implements NodeView {
     const tex = this.tex;
     if (this.rendered === tex) return;
     this.rendered = tex;
+    // Fonts that arrive one by one would each make WebKit lay out the long document again.
+    if (laysOutInParts(this.view.state.doc)) loadAllMathFonts();
     const result = await renderMath(tex, this.display);
     if (this.rendered !== tex) return;
     if ("html" in result) {

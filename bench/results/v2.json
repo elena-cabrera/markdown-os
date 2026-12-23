@@ -4,32 +4,17 @@
       {
         "tool": "web-bench.mjs",
         "label": "v2-rust-cli-prosemirror",
-        "date": "2026-12-22T14:13:07.446Z",
+        "date": "2026-12-23T02:04:38.225Z",
         "params": {
-          "N_LOADS": 7,
-          "N_OPENS": 5,
-          "N_TYPING": 3,
-          "N_KEYS": 40,
-          "KEY_INTERVAL": 100,
-          "N_SCROLL": 3,
-          "fixtures": [
-            "doc-10k.md",
-            "doc-100k.md"
-          ]
-        }
-      },
-      {
-        "tool": "web-bench.mjs",
-        "label": "v2-rust-cli-prosemirror",
-        "date": "2026-12-22T14:15:37.645Z",
-        "params": {
-          "N_LOADS": 7,
+          "N_LOADS": 5,
           "N_OPENS": 3,
           "N_TYPING": 2,
-          "N_KEYS": 15,
+          "N_KEYS": 40,
           "KEY_INTERVAL": 100,
           "N_SCROLL": 2,
           "fixtures": [
+            "doc-10k.md",
+            "doc-100k.md",
             "doc-1m.md"
           ]
         }
@@ -37,12 +22,12 @@
       {
         "tool": "web-bench.mjs",
         "label": "v2-rust-cli-prosemirror",
-        "date": "2026-12-22T14:16:21.845Z",
+        "date": "2026-12-23T02:07:12.721Z",
         "params": {
-          "N_LOADS": 7,
+          "N_LOADS": 5,
           "N_OPENS": 3,
           "N_TYPING": 2,
-          "N_KEYS": 15,
+          "N_KEYS": 40,
           "KEY_INTERVAL": 100,
           "N_SCROLL": 2,
           "fixtures": [
@@ -80,28 +65,28 @@
       },
       {
         "tool": "desktop-bench.mjs",
-        "label": "v2-2.0.0-open-doc-100k",
-        "date": "2026-12-22T16:23:19.130Z",
-        "params": {
-          "runs": 7,
-          "modes": "warm",
-          "settleSec": 8,
-          "idleSec": 0,
-          "ready": "stdout",
-          "openFile": "doc-100k.md"
-        }
-      },
-      {
-        "tool": "desktop-bench.mjs",
         "label": "v2-2.0.0-open-doc-1m",
-        "date": "2026-12-22T16:24:43.154Z",
+        "date": "2026-12-23T01:58:28.604Z",
         "params": {
-          "runs": 7,
+          "runs": 8,
           "modes": "warm",
           "settleSec": 8,
           "idleSec": 0,
           "ready": "stdout",
           "openFile": "doc-1m.md"
+        }
+      },
+      {
+        "tool": "desktop-bench.mjs",
+        "label": "v2-2.0.0-open-doc-100k",
+        "date": "2026-12-23T02:02:03.183Z",
+        "params": {
+          "runs": 8,
+          "modes": "warm",
+          "settleSec": 8,
+          "idleSec": 0,
+          "ready": "stdout",
+          "openFile": "doc-100k.md"
         }
       }
     ],
@@ -118,156 +103,156 @@
     "open": {
       "doc-10k.md": {
         "coldOpen": {
-          "shellReadyMs": 33.2,
-          "editableMs": 60.4,
-          "setMarkdownMs": 18,
+          "shellReadyMs": 37.8,
+          "editableMs": 69.2,
+          "setMarkdownMs": 20.1,
           "longestTaskMs": 0
         },
         "inAppOpen": {
-          "openMs": 48.8,
+          "openMs": 43,
           "longestTaskMs": 0
         },
         "heapAfterOpen": {
-          "jsHeapUsedMB": 5.61,
-          "jsHeapTotalMB": 6.03,
-          "domNodes": 1227,
+          "jsHeapUsedMB": 7.04,
+          "jsHeapTotalMB": 7.53,
+          "domNodes": 1342,
           "documents": 1,
-          "jsEventListeners": 282
+          "jsEventListeners": 246
         },
         "serialize": null
       },
       "doc-100k.md": {
         "coldOpen": {
-          "shellReadyMs": 25.8,
-          "editableMs": 72.7,
-          "setMarkdownMs": 28.5,
+          "shellReadyMs": 34.4,
+          "editableMs": 81.4,
+          "setMarkdownMs": 32.4,
           "longestTaskMs": 0
         },
         "inAppOpen": {
-          "openMs": 53,
+          "openMs": 59,
           "longestTaskMs": 0
         },
         "heapAfterOpen": {
-          "jsHeapUsedMB": 7.32,
-          "jsHeapTotalMB": 8.28,
-          "domNodes": 7353,
+          "jsHeapUsedMB": 8.71,
+          "jsHeapTotalMB": 9.53,
+          "domNodes": 6672,
           "documents": 1,
-          "jsEventListeners": 1038
+          "jsEventListeners": 378
         },
         "serialize": null
       },
       "doc-1m.md": {
         "coldOpen": {
-          "shellReadyMs": 38.7,
-          "editableMs": 201.9,
-          "setMarkdownMs": 113.8,
-          "longestTaskMs": 107
+          "shellReadyMs": 36.2,
+          "editableMs": 217.1,
+          "setMarkdownMs": 113.5,
+          "longestTaskMs": 109
         },
         "inAppOpen": {
-          "openMs": 154.9,
-          "longestTaskMs": 108
+          "openMs": 175.9,
+          "longestTaskMs": 110
         },
         "heapAfterOpen": {
-          "jsHeapUsedMB": 22.95,
-          "jsHeapTotalMB": 23.55,
-          "domNodes": 70198,
+          "jsHeapUsedMB": 24.24,
+          "jsHeapTotalMB": 25.05,
+          "domNodes": 61592,
           "documents": 1,
-          "jsEventListeners": 8624
+          "jsEventListeners": 1772
         },
         "serialize": null
       }
     },
     "typing": {
       "doc-10k.md@start": {
-        "latencyMs": 3.2,
-        "inputProcessingMs": 1,
+        "latencyMs": 3.4,
+        "inputProcessingMs": 1.2,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
         "eventTimingMaxMs": 16,
         "allLanded": true
       },
       "doc-10k.md@middle": {
-        "latencyMs": 4.1,
-        "inputProcessingMs": 1.5,
+        "latencyMs": 4.55,
+        "inputProcessingMs": 1.8,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 16,
+        "eventTimingMaxMs": 20,
         "allLanded": true
       },
       "doc-100k.md@start": {
-        "latencyMs": 2.1,
-        "inputProcessingMs": 0.7,
+        "latencyMs": 4.2,
+        "inputProcessingMs": 1.05,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
         "eventTimingMaxMs": 16,
         "allLanded": true
       },
       "doc-100k.md@middle": {
-        "latencyMs": 6.25,
-        "inputProcessingMs": 2,
+        "latencyMs": 3.45,
+        "inputProcessingMs": 1.2,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 16,
+        "eventTimingMaxMs": 8,
         "allLanded": true
       },
       "doc-1m.md@start": {
-        "latencyMs": 17.4,
+        "latencyMs": 18.05,
         "inputProcessingMs": 3.9,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 24,
+        "eventTimingMaxMs": 36,
         "allLanded": true
       },
       "doc-1m.md@middle": {
-        "latencyMs": 20.9,
-        "inputProcessingMs": 7.05,
+        "latencyMs": 18.5,
+        "inputProcessingMs": 4.6,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 24,
+        "eventTimingMaxMs": 32,
         "allLanded": true
       }
     },
     "scroll": {
       "doc-10k.md": {
-        "avgFps": 59.7,
-        "p95FrameMs": 16.8,
-        "maxFrameMs": 33.2,
-        "framesOver33ms": 0
-      },
-      "doc-100k.md": {
-        "avgFps": 60,
-        "p95FrameMs": 16.8,
+        "avgFps": 60.1,
+        "p95FrameMs": 16.75,
         "maxFrameMs": 16.8,
         "framesOver33ms": 0
       },
+      "doc-100k.md": {
+        "avgFps": 59.95,
+        "p95FrameMs": 16.77,
+        "maxFrameMs": 25.05,
+        "framesOver33ms": 0
+      },
       "doc-1m.md": {
-        "avgFps": 59.75,
-        "p95FrameMs": 16.7,
-        "maxFrameMs": 50,
+        "avgFps": 59.95,
+        "p95FrameMs": 16.72,
+        "maxFrameMs": 33.45,
         "framesOver33ms": 1
       }
     },
     "load": {
-      "shellReadyMs": 43.5,
+      "shellReadyMs": 45.3,
       "fcpMs": 28,
-      "dclMs": 23.6,
-      "loadMs": 27.9,
+      "dclMs": 24.8,
+      "loadMs": 27.3,
       "longTaskMsBeforeReady": 0
     },
     "bytesAtLoad": {
-      "js": {
-        "requests": 9,
-        "transfer": 197204,
-        "decoded": 567537,
-        "gzip9": 194695,
-        "brotli": 168983
-      },
       "css": {
         "requests": 1,
-        "transfer": 12402,
-        "decoded": 55003,
-        "gzip9": 12078,
-        "brotli": 10087
+        "transfer": 12669,
+        "decoded": 56057,
+        "gzip9": 12346,
+        "brotli": 10316
+      },
+      "js": {
+        "requests": 9,
+        "transfer": 205326,
+        "decoded": 592934,
+        "gzip9": 202727,
+        "brotli": 176078
       },
       "font": {
         "requests": 3,
@@ -285,13 +270,13 @@
       },
       "html": {
         "requests": 1,
-        "transfer": 2046,
-        "decoded": 1746,
-        "gzip9": 864,
-        "brotli": 687
+        "transfer": 2057,
+        "decoded": 1757,
+        "gzip9": 871,
+        "brotli": 691
       }
     },
-    "jsUsedAtLoadPct": 21.1
+    "jsUsedAtLoadPct": 20.8
   },
   "desktop": {
     "v2-2.0.0": {
@@ -339,30 +324,30 @@
     },
     "v2-2.0.0-open-doc-100k": {
       "warm": {
-        "readyMs": 448,
+        "readyMs": 318.5,
         "marks": {
-          "readyPainted": 448
+          "readyPainted": 318.5
         },
         "processCount": 4,
-        "totalRssMB": 228.78,
-        "totalFootprintMB": 182.41,
+        "totalRssMB": 241.16,
+        "totalFootprintMB": 128.09,
         "idleCpuPct": null,
-        "quitMs": 126,
+        "quitMs": 125,
         "runsWithSurvivors": 0,
         "failures": 0
       }
     },
     "v2-2.0.0-open-doc-1m": {
       "warm": {
-        "readyMs": 841,
+        "readyMs": 662.5,
         "marks": {
-          "readyPainted": 841
+          "readyPainted": 662.5
         },
         "processCount": 4,
-        "totalRssMB": 429.86,
-        "totalFootprintMB": 327.25,
+        "totalRssMB": 348.74,
+        "totalFootprintMB": 198.88,
         "idleCpuPct": null,
-        "quitMs": 124,
+        "quitMs": 125.5,
         "runsWithSurvivors": 0,
         "failures": 0
       }
@@ -377,13 +362,13 @@
     "open": {
       "doc-10k.md": {
         "coldOpen": {
-          "shellReadyMs": 56,
-          "editableMs": 155,
-          "setMarkdownMs": 40,
+          "shellReadyMs": 47,
+          "editableMs": 128,
+          "setMarkdownMs": 38,
           "longestTaskMs": 0
         },
         "inAppOpen": {
-          "openMs": 99,
+          "openMs": 84,
           "longestTaskMs": 0
         },
         "heapAfterOpen": null,
@@ -391,13 +376,13 @@
       },
       "doc-100k.md": {
         "coldOpen": {
-          "shellReadyMs": 51,
-          "editableMs": 276,
-          "setMarkdownMs": 106,
+          "shellReadyMs": 48,
+          "editableMs": 159,
+          "setMarkdownMs": 53,
           "longestTaskMs": 0
         },
         "inAppOpen": {
-          "openMs": 257,
+          "openMs": 121,
           "longestTaskMs": 0
         },
         "heapAfterOpen": null,
@@ -405,13 +390,13 @@
       },
       "doc-1m.md": {
         "coldOpen": {
-          "shellReadyMs": 52,
-          "editableMs": 1222,
-          "setMarkdownMs": 727,
+          "shellReadyMs": 46,
+          "editableMs": 260,
+          "setMarkdownMs": 152,
           "longestTaskMs": 0
         },
         "inAppOpen": {
-          "openMs": 1818,
+          "openMs": 250,
           "longestTaskMs": 0
         },
         "heapAfterOpen": null,
@@ -420,15 +405,15 @@
     },
     "typing": {
       "doc-10k.md@start": {
-        "latencyMs": 3,
-        "inputProcessingMs": 1,
+        "latencyMs": 4,
+        "inputProcessingMs": 2,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 16,
+        "eventTimingMaxMs": 20,
         "allLanded": true
       },
       "doc-10k.md@middle": {
-        "latencyMs": 3,
+        "latencyMs": 5,
         "inputProcessingMs": 2,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
@@ -436,56 +421,93 @@
         "allLanded": true
       },
       "doc-100k.md@start": {
-        "latencyMs": 5,
-        "inputProcessingMs": 2,
-        "longTasksPerRun": 0,
-        "longestTaskMs": 0,
-        "eventTimingMaxMs": 16,
-        "allLanded": true
-      },
-      "doc-100k.md@middle": {
         "latencyMs": 6,
         "inputProcessingMs": 3,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 16,
+        "eventTimingMaxMs": 20,
+        "allLanded": true
+      },
+      "doc-100k.md@middle": {
+        "latencyMs": 5,
+        "inputProcessingMs": 3,
+        "longTasksPerRun": 0,
+        "longestTaskMs": 0,
+        "eventTimingMaxMs": 24,
         "allLanded": true
       },
       "doc-1m.md@start": {
-        "latencyMs": 21,
+        "latencyMs": 15,
         "inputProcessingMs": 6,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 36,
+        "eventTimingMaxMs": 28,
         "allLanded": true
       },
       "doc-1m.md@middle": {
-        "latencyMs": 42,
-        "inputProcessingMs": 26,
+        "latencyMs": 16,
+        "inputProcessingMs": 9,
         "longTasksPerRun": 0,
         "longestTaskMs": 0,
-        "eventTimingMaxMs": 44,
+        "eventTimingMaxMs": 28,
         "allLanded": true
       }
     },
     "scroll": {
       "doc-10k.md": {
         "avgFps": 59.95,
-        "p95FrameMs": 17.5,
-        "maxFrameMs": 23,
+        "p95FrameMs": 18.5,
+        "maxFrameMs": 26.5,
         "framesOver33ms": 0
       },
       "doc-100k.md": {
-        "avgFps": 57.1,
-        "p95FrameMs": 17.5,
-        "maxFrameMs": 97.5,
-        "framesOver33ms": 4
+        "avgFps": 59.9,
+        "p95FrameMs": 19,
+        "maxFrameMs": 20,
+        "framesOver33ms": 0
       },
       "doc-1m.md": {
-        "avgFps": 39.65,
-        "p95FrameMs": 56.2,
-        "maxFrameMs": 521,
-        "framesOver33ms": 35.5
+        "avgFps": 59.5,
+        "p95FrameMs": 24,
+        "maxFrameMs": 35.5,
+        "framesOver33ms": 2
+      }
+    },
+    "load": {
+      "shellReadyMs": 55,
+      "fcpMs": 49,
+      "dclMs": 44,
+      "loadMs": 46,
+      "longTaskMsBeforeReady": 0
+    },
+    "bytesAtLoad": {
+      "js": {
+        "requests": 9,
+        "transfer": 205326,
+        "decoded": 592934,
+        "gzip9": 202727,
+        "brotli": 176078
+      },
+      "css": {
+        "requests": 1,
+        "transfer": 12669,
+        "decoded": 56057,
+        "gzip9": 12346,
+        "brotli": 10316
+      },
+      "font": {
+        "requests": 3,
+        "transfer": 73264,
+        "decoded": 72364,
+        "gzip9": 72328,
+        "brotli": 72199
+      },
+      "html": {
+        "requests": 1,
+        "transfer": 2055,
+        "decoded": 1755,
+        "gzip9": 870,
+        "brotli": 692
       }
     }
   }

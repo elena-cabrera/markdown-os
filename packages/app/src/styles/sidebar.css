@@ -177,18 +177,16 @@
   overscroll-behavior: contain;
 }
 
+/* Only the rows near the visible part are rendered (ui/row-window.ts): the space of the others
+ * is a top margin set on the next rendered row. */
 .file-tree ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.file-tree ul ul {
-  padding-left: 16px;
-}
-
 .file-tree li {
-  margin: 2px 0;
+  margin: 2px 0 2px calc(var(--tree-level, 0) * 16px);
 }
 
 .tree-folder,
@@ -216,6 +214,7 @@
 }
 
 .tree-folder-icon {
+  flex: none;
   width: 12px;
   font-size: 10px;
   color: var(--text-muted);
@@ -225,6 +224,11 @@
   display: block;
   padding: 4px 6px 4px 24px;
   color: var(--text-muted);
+}
+
+/* One line each: every row of the tree must have the same height (ui/row-window.ts). */
+.tree-file,
+.tree-folder-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

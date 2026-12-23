@@ -13,6 +13,24 @@ function loadKatex(): Promise<typeof katex> {
   return library;
 }
 
+let allFaces = false;
+
+/**
+ * Loads every KaTeX face at once. WebKit styles and lays out the whole page again each time a
+ * web font arrives (about 200 ms in a 1 MB document), and KaTeX's faces would otherwise arrive
+ * one by one, as formulas that need them scroll into view.
+ */
+export function loadAllMathFonts() {
+  if (allFaces) return;
+  allFaces = true;
+  void loadKatex().then(() => {
+    for (const face of document.fonts) {
+      if (face.status === "unloaded" && face.family.replace(/"/g, "").startsWith("KaTeX"))
+        face.load().catch(() => {});
+    }
+  });
+}
+
 /** Render TeX with KaTeX, loaded on first use. Results are cached by mode and source. */
 export async function renderMath(tex: string, displayMode: boolean): Promise<MathResult> {
   const key = `${displayMode ? "D" : "I"}${tex}`;

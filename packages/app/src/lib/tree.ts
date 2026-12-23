@@ -81,3 +81,31 @@ export function filterTree(folder: FolderNode, query: string): FolderNode | null
   if (children.length === 0 && folder.path !== "") return null;
   return { ...folder, children };
 }
+
+/** One line of the tree as shown: a file, or a folder and whether it is open. */
+export interface TreeRow {
+  node: TreeNode;
+  /** 1 for the top level, as `aria-level`. */
+  level: number;
+  /** 1-based position among its siblings and their count, as `aria-posinset` and `aria-setsize`. */
+  position: number;
+  siblings: number;
+  expanded: boolean;
+}
+
+/** The rows of `folder` in display order, leaving out the contents of folders that are not open. */
+export function flattenTree(
+  folder: FolderNode,
+  isOpen: (folder: FolderNode) => boolean,
+): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const visit = (parent: FolderNode, level: number) => {
+    parent.children.forEach((node, index) => {
+      const expanded = node.type === "folder" && isOpen(node);
+      rows.push({ node, level, position: index + 1, siblings: parent.children.length, expanded });
+      if (expanded) visit(node, level + 1);
+    });
+  };
+  visit(folder, 1);
+  return rows;
+}

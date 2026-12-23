@@ -25,6 +25,7 @@ import type {
 } from "./types.ts";
 import { h } from "./ui/dom.ts";
 import { skipsOffscreenBlocks } from "./ui/engine.ts";
+import { deferLayoutFrom } from "./view/deferred-layout.ts";
 import { nodeViews } from "./view/node-views.ts";
 import { scrollToPos, topOf } from "./view/scroll.ts";
 import { Visibility } from "./view/visibility.ts";
@@ -73,6 +74,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
   const pluginOptions: PluginOptions = {
     context,
     layer: root,
+    scroller: mount,
     tables: [],
     scrollToAnchor: (slug) => {
       const heading = headings().find((item) => item.slug === slug);
@@ -111,6 +113,7 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
       afterUpdate(tr);
     },
   });
+  visibility.attach(view.dom);
 
   function headings(): HeadingInfo[] {
     const doc = view.state.doc;
@@ -196,14 +199,14 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
     current = session;
     lastActive = null;
     root.hidden = !session;
-    if (session) session.state = withPlugins(session.state);
+    const anchor = session && anchors.get(session);
+    if (session) session.state = deferLayoutFrom(withPlugins(session.state), anchor?.pos ?? 0);
     view.updateState(session ? session.state : blank);
     if (session) {
       if (!tablesLoading && hasTable(session.state.doc)) void loadTables();
       // Not needed to show it, but a copy right away should already give markdown.
       void loadSerializer();
       mount.scrollTop = session.scrollTop;
-      const anchor = anchors.get(session);
       if (anchor && anchor.pos <= session.state.doc.content.size) {
         scrollToPos(view, mount, anchor.pos, { offset: anchor.offset });
       }

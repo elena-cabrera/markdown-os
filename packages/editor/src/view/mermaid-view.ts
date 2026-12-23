@@ -15,6 +15,7 @@ export class MermaidView implements NodeView {
   readonly dom: HTMLElement;
   private readonly canvas: HTMLElement;
   private readonly stage: HTMLElement;
+  private readonly toolbar: HTMLElement;
   private zoom = 1;
   private rendered: string | null = null;
   private readonly offTheme: () => void;
@@ -25,9 +26,33 @@ export class MermaidView implements NodeView {
     private readonly getPos: () => number | undefined,
     private readonly context: EditorContext,
   ) {
-    const toolbar = h(
+    this.toolbar = h("div", { class: "md-block-toolbar" });
+    this.stage = h("div", { class: "md-mermaid-stage" });
+    this.canvas = h("div", { class: "md-mermaid-canvas" }, this.stage);
+    this.dom = h(
       "div",
-      { class: "md-block-toolbar" },
+      { class: "md-mermaid md-gap-host", contenteditable: "false" },
+      this.toolbar,
+      this.canvas,
+    );
+    this.whenNear();
+    registerGapHost(this.dom, getPos);
+    this.offTheme = context.onTheme(() => {
+      this.rendered = null;
+      this.whenNear();
+    });
+  }
+
+  private whenNear() {
+    this.context.visibility.whenNear(this.dom, () => {
+      if (!this.toolbar.firstChild) this.addControls();
+      void this.render();
+    });
+  }
+
+  /** Buttons are made when the diagram first comes near the viewport. */
+  private addControls() {
+    this.toolbar.append(
       iconButton({ icon: "edit", label: "Edit diagram", onClick: () => this.edit() }),
       iconButton({
         icon: "fullscreen",
@@ -41,39 +66,23 @@ export class MermaidView implements NodeView {
         onClick: () => deleteNodeAt(this.view, this.getPos()),
       }),
     );
-    this.stage = h("div", { class: "md-mermaid-stage" });
-    const zoomControls = h(
-      "div",
-      { class: "md-zoom-controls" },
-      iconButton({
-        icon: "plus",
-        label: "Zoom in",
-        onClick: () => this.setZoom(this.zoom * zoomStep),
-      }),
-      iconButton({ icon: "resetZoom", label: "Reset view", onClick: () => this.setZoom(1) }),
-      iconButton({
-        icon: "minus",
-        label: "Zoom out",
-        onClick: () => this.setZoom(this.zoom / zoomStep),
-      }),
+    this.canvas.append(
+      h(
+        "div",
+        { class: "md-zoom-controls" },
+        iconButton({
+          icon: "plus",
+          label: "Zoom in",
+          onClick: () => this.setZoom(this.zoom * zoomStep),
+        }),
+        iconButton({ icon: "resetZoom", label: "Reset view", onClick: () => this.setZoom(1) }),
+        iconButton({
+          icon: "minus",
+          label: "Zoom out",
+          onClick: () => this.setZoom(this.zoom / zoomStep),
+        }),
+      ),
     );
-    this.canvas = h("div", { class: "md-mermaid-canvas" }, this.stage, zoomControls);
-    this.dom = h(
-      "div",
-      { class: "md-mermaid md-gap-host", contenteditable: "false" },
-      toolbar,
-      this.canvas,
-    );
-    this.whenNear();
-    registerGapHost(this.dom, getPos);
-    this.offTheme = context.onTheme(() => {
-      this.rendered = null;
-      this.whenNear();
-    });
-  }
-
-  private whenNear() {
-    this.context.visibility.whenNear(this.dom, () => void this.render());
   }
 
   private async render() {

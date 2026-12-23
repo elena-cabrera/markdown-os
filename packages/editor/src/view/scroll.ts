@@ -1,4 +1,5 @@
 import type { EditorView } from "prosemirror-view";
+import { layOutThrough } from "./deferred-layout.ts";
 
 /** Viewport-relative top of the content at `pos`. */
 export function topOf(view: EditorView, pos: number): number | null {
@@ -26,6 +27,7 @@ export function scrollToPos(
   pos: number,
   { offset = 14, center = false, smooth = false } = {},
 ) {
+  layOutThrough(view, pos);
   const delta = () => {
     const top = topOf(view, pos);
     if (top === null) return 0;

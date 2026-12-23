@@ -93,23 +93,33 @@ export async function clickBefore(h: Harness, text: string) {
 }
 
 async function clickAtChar(h: Harness, text: string, index: number, side: "left" | "right") {
+  // Blocks near the viewport finish rendering on the first frames: highlighting splits the text
+  // of code into several nodes, so the text is looked for across them.
+  await nextFrame();
+  await nextFrame();
+  const nodes: Text[] = [];
   const walker = document.createTreeWalker(h.dom(), NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const offset = node.textContent?.indexOf(text) ?? -1;
-    if (offset < 0) continue;
-    const range = document.createRange();
-    range.setStart(node, offset + index);
-    range.setEnd(node, offset + index + 1);
-    const rect = await settledRect(range);
-    // Click through the editor element: locators derived from cells are unreliable.
-    const box = h.dom().getBoundingClientRect();
-    const x = side === "right" ? rect.right - 1 : rect.left + 1;
-    await userEvent.click(h.dom(), {
-      position: { x: x - box.left, y: (rect.top + rect.bottom) / 2 - box.top },
-    });
-    return;
-  }
-  throw new Error(`"${text}" is not on screen`);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+  const all = nodes.map((node) => node.data).join("");
+  const found = all.indexOf(text);
+  if (found < 0) throw new Error(`"${text}" is not on screen`);
+  let at = found + index;
+  const node = nodes.find((candidate) => {
+    if (at < candidate.data.length) return true;
+    at -= candidate.data.length;
+    return false;
+  });
+  if (!node) throw new Error(`"${text}" is not on screen`);
+  const range = document.createRange();
+  range.setStart(node, at);
+  range.setEnd(node, at + 1);
+  const rect = await settledRect(range);
+  // Click through the editor element: locators derived from cells are unreliable.
+  const box = h.dom().getBoundingClientRect();
+  const x = side === "right" ? rect.right - 1 : rect.left + 1;
+  await userEvent.click(h.dom(), {
+    position: { x: x - box.left, y: (rect.top + rect.bottom) / 2 - box.top },
+  });
 }
 
 /**

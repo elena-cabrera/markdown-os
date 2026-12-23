@@ -20,6 +20,7 @@ export class CodeBlockView implements NodeView {
   readonly dom: HTMLElement;
   readonly contentDOM: HTMLElement;
   private readonly label: HTMLButtonElement;
+  private readonly actions: HTMLElement;
   private readonly gutter: HTMLElement;
   private lines = 0;
   private near = false;
@@ -31,6 +32,7 @@ export class CodeBlockView implements NodeView {
     private readonly getPos: () => number | undefined,
     private readonly context: EditorContext,
   ) {
+    // The label is a button from the start, so that screen readers name it in every block.
     this.label = h("button", {
       type: "button",
       class: "md-code-language",
@@ -38,6 +40,35 @@ export class CodeBlockView implements NodeView {
       "data-tooltip": "Change language",
       tabindex: -1,
     });
+    this.actions = h("span", { class: "md-code-actions" });
+    this.gutter = h("div", {
+      class: "md-code-gutter",
+      "aria-hidden": "true",
+      contenteditable: "false",
+    });
+    this.contentDOM = h("code");
+    this.dom = h(
+      "div",
+      { class: "md-code-block md-gap-host" },
+      h("div", { class: "md-code-header", contenteditable: "false" }, this.label, this.actions),
+      h(
+        "div",
+        { class: "md-code-body" },
+        this.gutter,
+        h("pre", { spellcheck: "false" }, this.contentDOM),
+      ),
+    );
+    this.render();
+    registerGapHost(this.dom, getPos);
+    context.visibility.whenNear(this.dom, () => {
+      this.near = true;
+      this.addControls();
+      requestHighlight(this.view, this.getPos);
+    });
+  }
+
+  /** Controls are made when the block first comes near the viewport: a long document has hundreds. */
+  private addControls() {
     this.label.addEventListener("mousedown", (event) => event.preventDefault());
     this.label.addEventListener("click", () => this.editLanguage());
     const copy = iconButton({
@@ -51,34 +82,7 @@ export class CodeBlockView implements NodeView {
       className: "md-danger",
       onClick: () => deleteNodeAt(this.view, this.getPos()),
     });
-    this.gutter = h("div", {
-      class: "md-code-gutter",
-      "aria-hidden": "true",
-      contenteditable: "false",
-    });
-    this.contentDOM = h("code");
-    this.dom = h(
-      "div",
-      { class: "md-code-block md-gap-host" },
-      h(
-        "div",
-        { class: "md-code-header", contenteditable: "false" },
-        this.label,
-        h("span", { class: "md-code-actions" }, copy, remove),
-      ),
-      h(
-        "div",
-        { class: "md-code-body" },
-        this.gutter,
-        h("pre", { spellcheck: "false" }, this.contentDOM),
-      ),
-    );
-    this.render();
-    registerGapHost(this.dom, getPos);
-    context.visibility.whenNear(this.dom, () => {
-      this.near = true;
-      requestHighlight(this.view, this.getPos);
-    });
+    this.actions.append(copy, remove);
   }
 
   update(node: Node): boolean {
