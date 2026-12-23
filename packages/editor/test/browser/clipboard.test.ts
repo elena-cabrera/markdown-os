@@ -138,14 +138,13 @@ describe("a pasted link is written as its own", () => {
   });
 
   it.each([
-    ["https://e.com/a", "https://e.com/a"],
-    ["http://www.e.com", "www.e.com"],
+    ["https://e.com", "https://e.com"],
     ["mailto:me@e.com", "me@e.com"],
-  ])("as a bare address when %s is all it says", async (href, text) => {
-    h = setup("see");
-    await clickAfter(h, "see");
-    paste({ "text/html": `: <a href="${href}">${text}</a> end`, "text/plain": `: ${text} end` });
-    expect(await h.editor.markdown(h.session)).toBe(`see: ${text} end`);
+  ])("also %s against a word, which would be part of a bare address", async (href, text) => {
+    h = setup("foobar");
+    await clickAfter(h, "foo");
+    paste({ "text/html": `<a href="${href}">${text}</a>`, "text/plain": text });
+    expect(await h.editor.markdown(h.session)).toBe(`foo[${text}](${href})bar`);
   });
 
   it("when dropped", async () => {

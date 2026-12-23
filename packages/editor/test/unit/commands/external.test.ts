@@ -107,6 +107,19 @@ describe("a change on disk keeps the caret at its place in the text", () => {
   });
 
   it.each([
+    ["paragraphs", "First line\n\nsecond marked line\n\nthird line\n"],
+    ["list items", "- First line\n- second marked line\n- third line\n"],
+  ])("when the lines of its paragraph became %s", (_kind, disk) => {
+    const out = typeAfterChange(
+      "First line\nsecond marked line\nthird line\n",
+      "marked",
+      disk,
+      "!",
+    );
+    expect(out).toBe(disk.replace("marked", "marked!"));
+  });
+
+  it.each([
     ["a list item", "- the cat\n- dog there\n", "th", "- to cat\n- dog there\n", 0],
     [
       "the second list item",

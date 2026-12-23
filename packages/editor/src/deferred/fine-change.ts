@@ -5,9 +5,11 @@ import type { SourceMap } from "../markdown/index.ts";
 import { bindBlocks, equalIgnoringSids } from "../markdown/patch.ts";
 import { type Morph, morphContent } from "./morph.ts";
 
-/** Text of a textblock with one character for each inline leaf, so offsets are positions. */
+/** Stands for an inline leaf, a line break too, so offsets in the text are positions. */
+const LEAF = "\ufffc";
+
 function blockText(block: Node): string {
-  return block.textBetween(0, block.content.size, undefined, "\ufffc");
+  return block.textBetween(0, block.content.size, undefined, LEAF);
 }
 
 /** Up to this many characters on each side of the caret find its place in moved text. */
@@ -51,14 +53,17 @@ function textAt(doc: Node, from: number, to: number, needles: Needle[], once = f
 /** Least text on each side of a caret that can place it outside its own block. */
 const SIDE = 8;
 
-/** The text on both sides of a caret, from the most to the least of it. */
+/** The text on both sides of a caret, from the most to the least of it, its line last. */
 function bothSides(left: string, right: string): Needle[] {
   if (!left || !right) return [];
   const needles: Needle[] = [[left + right, left.length]];
+  const [before, after] = [left.split(LEAF).at(-1) as string, right.split(LEAF)[0] as string];
   for (let k = Math.max(left.length, right.length) - 1; k >= SIDE; k--) {
     const l = left.slice(-k);
     needles.push([l + right.slice(0, k), l.length]);
   }
+  if (before && after && before.length + after.length >= SIDE)
+    needles.push([before + after, before.length]);
   return needles;
 }
 
@@ -79,20 +84,16 @@ function caretAfter(tr: Transaction, before: Node, pos: number, from: number, to
   const $start = tr.doc.resolve(start);
   const near = sides(before, pos);
   const [left, right] = near;
+  const both = bothSides(left, right);
   if ($start.parent.inlineContent) {
     if (keepsSide(near, sides(tr.doc, start))) return start;
-    const both = bothSides(left, right);
     return (
       textAt(tr.doc, $start.before(), $start.after(), both) ??
       textAt(tr.doc, from, to, both, true) ??
       start
     );
   }
-  const moved = textAt(tr.doc, from, to, [
-    [left + right, left.length],
-    [left, left.length],
-    [right, 0],
-  ]);
+  const moved = textAt(tr.doc, from, to, [...both, [left, left.length], [right, 0]]);
   if (moved !== null) return moved;
   const inside = Selection.findFrom($start, 1, true);
   if (inside && inside.from <= tr.mapping.map(pos, 1)) return inside.from;
