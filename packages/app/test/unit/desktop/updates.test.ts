@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkForUpdate, isNewer } from "../../../src/platform/desktop/updates.ts";
 
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 const release = {
   version: "2.1.0",
   url: "https://github.com/elena-cabrera/markdown-os/releases/tag/v2.1.0",
@@ -26,13 +26,19 @@ describe("update check", () => {
     expect(isNewer("latest", "2.0.0")).toBe(false);
   });
 
-  it("asks GitHub at most once a day and remembers the answer", async () => {
+  it("remembers the answer for ten minutes only", async () => {
     const fetchLatest = vi.fn(async () => release);
     expect(await checkForUpdate("2.0.0", fetchLatest, 1_000)).toEqual(release);
-    expect(await checkForUpdate("2.0.0", fetchLatest, 1_000 + DAY - 1)).toEqual(release);
+    expect(await checkForUpdate("2.0.0", fetchLatest, 1_000 + 10 * MINUTE - 1)).toEqual(release);
     expect(fetchLatest).toHaveBeenCalledTimes(1);
-    await checkForUpdate("2.0.0", fetchLatest, 1_000 + DAY);
+    await checkForUpdate("2.0.0", fetchLatest, 1_000 + 10 * MINUTE);
     expect(fetchLatest).toHaveBeenCalledTimes(2);
+  });
+
+  it("finds a release published after the last check", async () => {
+    const running = { ...release, version: "2.0.0" };
+    expect(await checkForUpdate("2.0.0", async () => running, 0)).toBeNull();
+    expect(await checkForUpdate("2.0.0", async () => release, 10 * MINUTE)).toEqual(release);
   });
 
   it("reports nothing when the running version is current", async () => {
@@ -44,5 +50,7 @@ describe("update check", () => {
       throw new TypeError("offline");
     };
     expect(await checkForUpdate("2.0.0", failing, 0)).toBeNull();
+    // Asks again the next time, however soon that is.
+    expect(await checkForUpdate("2.0.0", async () => release, 1)).toEqual(release);
   });
 });

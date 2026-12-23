@@ -4,6 +4,12 @@ Each release has a section headed `## <version> (<date>)`. The release workflow 
 text of that section as the GitHub release notes, and refuses a tag whose section is missing or
 still says "unreleased".
 
+## 2.0.2 (2026-12-23)
+
+- The desktop app finds a new version when it starts and every hour while it is open. It used to
+  look once a day and only at the start, so a new version could take a day or more to show.
+- The notice of a new version also shows when no file is open. The empty page used to cover it.
+
 ## 2.0.1 (2026-12-23)
 
 - Paragraphs fill the page. A file wrapped by hand at a fixed width used to show each of its lines

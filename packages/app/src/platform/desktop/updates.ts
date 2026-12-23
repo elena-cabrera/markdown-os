@@ -1,12 +1,13 @@
 /**
- * Asks GitHub for the latest release at most once a day. Never throws: no network, a rate limit
- * or an odd answer all mean "no update".
+ * Asks GitHub for the latest release, at most once every ten minutes. Never throws: no network, a
+ * rate limit or an odd answer all mean "no update", and are not remembered.
  */
 import { readPref, writePref } from "../../lib/prefs.ts";
 
 const LATEST_RELEASE = "https://api.github.com/repos/elena-cabrera/markdown-os/releases/latest";
 const CHECK_KEY = "markdown-os-update-check";
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Only spares GitHub the restarts in a row: a release must show at the next start. */
+const FRESH_MS = 10 * 60 * 1000;
 
 export interface Update {
   version: string;
@@ -25,11 +26,11 @@ export async function checkForUpdate(
 ): Promise<Update | null> {
   let latest: Update | null;
   const last = lastCheck();
-  if (last && now - last.at < DAY_MS && now >= last.at) {
+  if (last && now - last.at < FRESH_MS && now >= last.at) {
     latest = last.latest;
   } else {
     latest = await fetchLatest().catch(() => null);
-    writePref(CHECK_KEY, JSON.stringify({ at: now, latest } satisfies LastCheck));
+    if (latest) writePref(CHECK_KEY, JSON.stringify({ at: now, latest } satisfies LastCheck));
   }
   return latest && isNewer(latest.version, current) ? latest : null;
 }

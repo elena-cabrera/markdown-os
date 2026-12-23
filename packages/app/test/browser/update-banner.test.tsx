@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { PREF_KEYS } from "../../src/lib/prefs.ts";
 import { type Platform, PlatformError } from "../../src/platform/types.ts";
@@ -52,9 +52,43 @@ describe("the update notice", () => {
     await mountApp({ "a.md": "A" }, update.setUp);
     await expect.element(sentence("Markdown-OS 9.9.9 is available.")).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Update and restart" })).toBeVisible();
-    (page.getByRole("button", { name: "Not now" }).element() as HTMLElement).click();
+    // A real click, with no file open: the empty state must not cover the notice.
+    await page.getByRole("button", { name: "Not now" }).click();
     await expect.element(banner()).not.toBeInTheDocument();
     expect(localStorage.getItem(PREF_KEYS.dismissedUpdate)).toBe("9.9.9");
+  });
+
+  test("looks again every hour while the app is open, without touching an update under way", async () => {
+    const timers = vi.spyOn(window, "setInterval");
+    const update = offering();
+    let latest: typeof RELEASE | null = null;
+    let looks = 0;
+    await mountApp({ "a.md": "A" }, (memory) => {
+      update.setUp(memory);
+      (memory as Platform).checkForUpdate = async () => {
+        looks++;
+        return latest;
+      };
+    });
+    await expect.poll(() => looks).toBe(1);
+    const hourly = timers.mock.calls.filter(([, delay]) => delay === 60 * 60 * 1000);
+    timers.mockRestore();
+    expect(hourly).toHaveLength(1);
+    const lookAgain = hourly[0]?.[0] as () => void;
+    await expect.element(banner()).not.toBeInTheDocument();
+
+    latest = RELEASE;
+    lookAgain();
+    await expect.element(sentence("Markdown-OS 9.9.9 is available.")).toBeVisible();
+    await page.getByRole("button", { name: "Update and restart" }).click();
+    const status = page.getByRole("status").filter({ hasText: "Downloading" });
+    await expect.element(status).toBeVisible();
+    latest = { ...RELEASE, version: "9.9.10" };
+    lookAgain();
+    await expect.poll(() => looks).toBe(3);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await expect.element(status).toBeVisible();
+    expect(update.calls).toEqual(["download"]);
   });
 
   test("shows the download's progress, cannot start twice, and covers the page to install", async () => {

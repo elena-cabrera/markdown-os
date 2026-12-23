@@ -31,6 +31,8 @@ import { type DesktopApp, E2EListener, type Hello, typeAfter, within } from "./a
 
 const IDENTIFIER = "com.markdownos.desktop.e2e";
 const NEXT = "99.0.0";
+/** Newer than the app, older than `NEXT`. */
+const OLDER = "98.0.0";
 const RELEASE_PAGE = `https://github.com/elena-cabrera/markdown-os/releases/tag/v${NEXT}`;
 const macos = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -48,7 +50,13 @@ const FIRST = "first doc.md";
 const SECOND = "sub/ü & %20.md";
 
 /** What the update server answers. */
-type Serving = "good" | "one byte changed" | "signed for another version" | "not JSON" | "cut";
+type Serving =
+  | "good"
+  | "an older release"
+  | "one byte changed"
+  | "signed for another version"
+  | "not JSON"
+  | "cut";
 
 let work: string;
 let installed: Installed;
@@ -199,12 +207,15 @@ function installWindows(): { installed: Installed; update: Buffer } {
 }
 
 function manifest(): string {
+  const older = serving === "an older release";
   const signature =
-    serving === "signed for another version" ? packages.otherVersionSignature : packages.signature;
+    older || serving === "signed for another version"
+      ? packages.otherVersionSignature
+      : packages.signature;
   const url = `http://127.0.0.1:${setup?.port}/package`;
   const entry = { signature, url };
   return JSON.stringify({
-    version: NEXT,
+    version: older ? OLDER : NEXT,
     notes: "Test release",
     pub_date: new Date().toISOString(),
     platforms: { "darwin-aarch64": entry, "darwin-x86_64": entry, "windows-x86_64": entry },
@@ -242,7 +253,7 @@ const BANNER = `(document.querySelector(".update-banner")?.textContent ?? "")`;
 const button = (label: string) =>
   `[...document.querySelectorAll(".update-banner button")].find((b) => b.textContent === ${JSON.stringify(label)})`;
 
-/** Makes the page find 99.0.0 on its daily check, then reloads it to show the notice. */
+/** Makes the page find 99.0.0 in its last check, then reloads it to show the notice. */
 async function offerUpdate(desktop: DesktopApp): Promise<void> {
   const check = JSON.stringify({ at: Date.now(), latest: { version: NEXT, url: RELEASE_PAGE } });
   await desktop.eval(`localStorage.removeItem("markdown-os-dismissed-update") ?? true`);
@@ -307,7 +318,7 @@ describe("updating the app", { skip: !setup || !(macos || windows) }, () => {
     packages = {
       good: made.update,
       signature: sign(good, NEXT),
-      otherVersionSignature: sign(other, "98.0.0"),
+      otherVersionSignature: sign(other, OLDER),
     };
     server = http.createServer(serve);
     await new Promise<void>((resolve) => server.listen(setup.port, "127.0.0.1", resolve));
@@ -361,7 +372,7 @@ describe("updating the app", { skip: !setup || !(macos || windows) }, () => {
 
   it("installs nothing when the user stays to keep changes that cannot be saved", async () => {
     assert.ok(app);
-    serving = "good";
+    serving = "an older release";
     packageRequests = 0;
     const file = path.join(folder, SECOND);
     await offerUpdate(app);
@@ -369,14 +380,18 @@ describe("updating the app", { skip: !setup || !(macos || windows) }, () => {
     chmodSync(file, 0o444);
     try {
       assert.ok(await app.eval(typeAfter("Second paragraph.", " Kept")));
-      await app.eval(`${button("Update and restart")}.click() ?? true`);
       const stay = `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent === "Cancel")`;
-      await app.waitFor(`${stay} !== undefined`, 90_000);
-      await app.eval(`${stay}.click() ?? true`);
-      await app.waitFor(`${button("Update and restart")} !== undefined`);
-      assert.equal(await app.eval(`document.querySelector(".update-cover")`), null);
-      assert.equal(treeHash(installed.dir), original, "the installed app changed");
-      assert.equal(packageRequests, 1);
+      // The second time a newer version is out: the package kept from the first is not it.
+      for (const downloads of [1, 2]) {
+        await app.eval(`${button("Update and restart")}.click() ?? true`);
+        await app.waitFor(`${stay} !== undefined`, 90_000);
+        await app.eval(`${stay}.click() ?? true`);
+        await app.waitFor(`${button("Update and restart")} !== undefined`);
+        assert.equal(await app.eval(`document.querySelector(".update-cover")`), null);
+        assert.equal(treeHash(installed.dir), original, "the installed app changed");
+        assert.equal(packageRequests, downloads);
+        serving = "good";
+      }
     } finally {
       chmodSync(file, 0o644);
     }
@@ -407,7 +422,7 @@ describe("updating the app", { skip: !setup || !(macos || windows) }, () => {
     assert.equal(hello.version, NEXT);
     assert.notEqual(hello.pid, before.pid);
     assert.equal(realpathSync(hello.exe), realpathSync(installed.exe));
-    assert.equal(packageRequests, 1, "the download was not reused");
+    assert.equal(packageRequests, 2, "the download was not reused");
     // The same folder, tabs and active document.
     await app.waitFor(`document.querySelectorAll("[role=tab]").length === 2`, 20_000);
     assert.equal(await app.eval("document.title"), SECOND);
