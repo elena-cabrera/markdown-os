@@ -77,7 +77,7 @@ Version 2 against 1.3.0 on the same Mac (Apple M5, macOS 26.5), medians of repea
 | Open a 100 KB file (web) | 680 ms | 47 ms |
 | Open a 1 MB file (web) | 44.9 s | 146 ms |
 | Key press to screen in a 1 MB file (web) | 3.8 s | 21 ms |
-| JavaScript loaded at start | 5.1 MB | 627 KB |
+| JavaScript loaded at start | 5.1 MB | 624 KB |
 | Desktop app, launch to a usable window | 5.6 s | 0.25 s |
 | Desktop app, memory after launch | 404 MB | 92 MB |
 | macOS installer | 122.5 MB | 7.5 MB |
