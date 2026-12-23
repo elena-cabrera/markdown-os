@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isRichHtml, looksLikeMarkdown } from "../../../src/clipboard/detect.ts";
-import { languageName } from "../../../src/view/languages.ts";
-import { tokensFromHtml } from "../../../src/view/lazy/highlight.ts";
+import { languageName, languageNames } from "../../../src/view/languages.ts";
+import { highlightCode, tokensFromHtml } from "../../../src/view/lazy/highlight.ts";
 import { isAllowedHref, isExternalHref } from "../../../src/view/urls.ts";
 
 describe("looksLikeMarkdown", () => {
@@ -75,5 +75,11 @@ describe("languageName", () => {
     expect(languageName("ts {.class}")).toBe("typescript");
     expect(languageName("nonsense")).toBeNull();
     expect(languageName("")).toBeNull();
+  });
+
+  it("covers more than 100 languages, each with a grammar that loads", async () => {
+    expect(languageNames.length).toBeGreaterThan(100);
+    for (const name of languageNames)
+      expect(await highlightCode("x = 1", name), name).toBeInstanceOf(Array);
   });
 });
