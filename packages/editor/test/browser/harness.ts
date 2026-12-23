@@ -93,15 +93,24 @@ export async function clickBefore(h: Harness, text: string) {
 }
 
 async function clickAtChar(h: Harness, text: string, index: number, side: "left" | "right") {
-  // Blocks near the viewport finish rendering on the first frames: highlighting splits the text
-  // of code into several nodes, so the text is looked for across them.
-  await nextFrame();
-  await nextFrame();
+  const rect = await settledRect(() => charRange(h, text, index));
+  // Click through the editor element: locators derived from cells are unreliable.
+  const box = h.dom().getBoundingClientRect();
+  const x = side === "right" ? rect.right - 1 : rect.left + 1;
+  await userEvent.click(h.dom(), {
+    position: { x: x - box.left, y: (rect.top + rect.bottom) / 2 - box.top },
+  });
+}
+
+/** Highlighting splits the text of code into several nodes, so `text` is looked for across them. */
+function charRange(h: Harness, text: string, index: number): Range {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(h.dom(), NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
-  const all = nodes.map((node) => node.data).join("");
-  const found = all.indexOf(text);
+  const found = nodes
+    .map((node) => node.data)
+    .join("")
+    .indexOf(text);
   if (found < 0) throw new Error(`"${text}" is not on screen`);
   let at = found + index;
   const node = nodes.find((candidate) => {
@@ -113,24 +122,22 @@ async function clickAtChar(h: Harness, text: string, index: number, side: "left"
   const range = document.createRange();
   range.setStart(node, at);
   range.setEnd(node, at + 1);
-  const rect = await settledRect(range);
-  // Click through the editor element: locators derived from cells are unreliable.
-  const box = h.dom().getBoundingClientRect();
-  const x = side === "right" ? rect.right - 1 : rect.left + 1;
-  await userEvent.click(h.dom(), {
-    position: { x: x - box.left, y: (rect.top + rect.bottom) / 2 - box.top },
-  });
+  return range;
 }
 
 /**
- * The box of `range` once it stops moving: lazily rendered blocks above it (formulas,
- * diagrams, off-screen placeholders) change height during the first frames.
+ * The box of a range once it stops moving: lazily rendered blocks above it (formulas,
+ * diagrams, off-screen placeholders) change height during the first frames. The range is asked
+ * for on every frame, because highlighting replaces the text nodes it would hold on to.
  */
-async function settledRect(range: Range): Promise<DOMRect> {
-  let rect = range.getBoundingClientRect();
+async function settledRect(range: () => Range): Promise<DOMRect> {
+  // Blocks near the viewport finish rendering on the first frames.
+  await nextFrame();
+  await nextFrame();
+  let rect = range().getBoundingClientRect();
   for (let frame = 0; frame < 60; frame++) {
     await nextFrame();
-    const next = range.getBoundingClientRect();
+    const next = range().getBoundingClientRect();
     if (next.top === rect.top && next.left === rect.left) return next;
     rect = next;
   }
