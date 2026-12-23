@@ -32,7 +32,7 @@ header span:last-child { color: #5f5f5f; font-size: 22px; }
 img { display: block; width: ${EDITOR.width}px; margin: 0 auto; border: 1px solid #e8e8e8; border-radius: 12px;
   box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.14); }
 </style>
-<header><span class="brand">${logo}Markdown-OS</span><span>macOS, Windows and the web</span></header>
+<header><span class="brand">${logo}markdown-os</span><span>Desktop app · local-first</span></header>
 <img alt="">`);
   await page.evaluate(() => document.fonts.ready);
   return {

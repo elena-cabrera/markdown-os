@@ -7,7 +7,6 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadSpeed } from "../src/bench.ts";
 import { missingHashes, sitePolicy } from "../src/csp.ts";
 import type { ImageManifest } from "../src/images.ts";
 import type { Site } from "../src/layout.ts";
@@ -124,9 +123,8 @@ if (
     `${VERSION} has no published release yet; its download buttons would lead nowhere`,
   );
 }
-const speed = await loadSpeed(releases, VERSION);
 const pages: Record<string, string> = {
-  "index.html": home(site, landingDownloads(releases, VERSION), speed),
+  "index.html": home(site, landingDownloads(releases, VERSION)),
   "downloads.html": downloads(site, releases),
   "404.html": notFound(site),
 };
@@ -157,6 +155,4 @@ if (missing.length > 0) {
   );
 }
 checkRedirects(vercel);
-console.log(
-  `Site built: ${Object.keys(pages).length} pages, ${releases.length} releases, ${speed?.rows.length ?? 0} speed rows`,
-);
+console.log(`Site built: ${Object.keys(pages).length} pages, ${releases.length} releases`);

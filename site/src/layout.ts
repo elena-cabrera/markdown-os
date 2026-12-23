@@ -1,7 +1,14 @@
 import { type Html, html, raw } from "./html.ts";
 import { logo } from "./icons.ts";
 import type { ImageManifest } from "./images.ts";
-import { LICENSE_URL, PYPI_URL, REPO_URL, SITE_URL, VERSION } from "./product.ts";
+import { LICENSE_URL, PYPI_URL, REPO_URL, SITE_URL, VERSION, WEB_APP_PATH } from "./product.ts";
+
+/*
+ * The words on the landing and in its metadata are the author's own. Change them only when asked.
+ */
+export const TITLE = "markdown-os — Local-first Markdown editor for developers";
+export const DESCRIPTION =
+  "markdown-os is a local-first Markdown editor for developers. Open and edit .md files in your browser with Mermaid diagrams, file tree navigation, task lists, and syntax highlighting.";
 
 /** What every page needs from the build: hashed asset URLs and the shared inline code. */
 export interface Site {
@@ -28,11 +35,6 @@ export interface PageMeta {
   noindex?: boolean;
 }
 
-const NAV = [
-  { href: "/downloads", label: "Downloads" },
-  { href: REPO_URL, label: "GitHub" },
-];
-
 function head(site: Site, meta: PageMeta): Html {
   const canonical = `${SITE_URL}${meta.path}`;
   const image = `${SITE_URL}/images/og-image.png`;
@@ -51,7 +53,7 @@ ${site.preload.map((url) => html`<link rel="preload" href="${url}" as="font" typ
 ${meta.detectOs ? html`<script>${raw(site.detectOs)}</script>` : null}
 <style>${raw(meta.codeFont ? `${site.codeFontCss}\n${site.css}` : site.css)}</style>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Markdown-OS">
+<meta property="og:site_name" content="markdown-os">
 <meta property="og:title" content="${meta.title}">
 <meta property="og:description" content="${meta.description}">
 <meta property="og:url" content="${canonical}">
@@ -75,19 +77,19 @@ ${meta.detectOs ? html`<script>${raw(site.detectOs)}</script>` : null}
 
 function header(path: string): Html {
   return html`<header class="wrap top">
-<a class="brand" href="/">${logo}<span>Markdown-OS</span></a>
-<nav aria-label="Site">${NAV.map(
-    ({ href, label }) =>
-      html`<a href="${href}"${href === path ? html` aria-current="page"` : null}>${label}</a>`,
-  )}</nav>
+<a class="brand" href="/">${logo}<span>markdown-os</span></a>
+<nav aria-label="Primary">${
+    path === "/"
+      ? html`<a class="btn primary" href="${WEB_APP_PATH}">Try online</a>`
+      : html`<a class="back" href="/">← Back to homepage</a>`
+  }</nav>
 </header>`;
 }
 
 function footer(): Html {
   return html`<footer class="wrap foot">
-<p>Markdown-OS ${VERSION}. Free and open source under the Apache 2.0 license. No account, and your documents never leave your device; page views are counted anonymously.</p>
+<p><span>markdown-os</span> · CLI-driven markdown editor · v${VERSION}</p>
 <ul>
-<li><a href="/downloads">Downloads</a></li>
 <li><a href="${REPO_URL}">GitHub</a></li>
 <li><a href="${PYPI_URL}">PyPI</a></li>
 <li><a href="${LICENSE_URL}">License</a></li>

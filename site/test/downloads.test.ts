@@ -14,18 +14,11 @@ const site = {
   images: {},
 };
 
-test("a release without a Windows installer says so and offers the newest one", () => {
+test("every release lists the installers it has", () => {
   const page = downloads(site, snapshot);
-  assert.match(
-    page,
-    /Version 1\.3\.0 has no Windows installer\. The newest one is version 1\.2\.0\./,
-  );
+  for (const release of snapshot) assert.ok(page.includes(`>v${release.version}</a>`));
+  assert.match(page, /href="[^"]*v1\.3\.0\/markdown-os-desktop-1\.3\.0-macos\.dmg"/);
   assert.match(page, /href="[^"]*v1\.2\.0\/markdown-os-desktop-1\.2\.0-windows-setup\.exe"/);
-});
-
-test("a release with both installers shows no notice", () => {
-  const page = downloads(site, snapshot.slice(1));
-  assert.doesNotMatch(page, /has no (macOS|Windows) installer/);
 });
 
 test("the updater's assets are not listed", () => {
