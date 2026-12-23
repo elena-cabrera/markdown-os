@@ -1,0 +1,18 @@
+{
+  "name": "@markdown-os/site",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/build.ts && node scripts/serve.ts",
+    "preview": "node scripts/serve.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "capture": "node scripts/capture.ts",
+    "capture:video": "node scripts/capture-video.ts",
+    "releases:snapshot": "node scripts/releases-snapshot.ts"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
+  }
+}

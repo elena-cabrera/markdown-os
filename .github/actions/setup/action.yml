@@ -1,0 +1,16 @@
+name: Set up Node and dependencies
+description: pnpm (the version in package.json), Node with the pnpm store cached, and a frozen install.
+runs:
+  using: composite
+  steps:
+    # The standalone pnpm is a real executable, which scripts can start without a shell on Windows.
+    # It does not exist for Intel Macs (pnpm/pnpm#11423): there pnpm runs on the image's Node.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        standalone: ${{ runner.os != 'macOS' || runner.arch != 'X64' }}
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash

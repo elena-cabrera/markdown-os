@@ -1,0 +1,23 @@
+name: Set up Playwright browsers
+description: Chromium and WebKit for the installed Playwright, cached, with their system libraries (Linux).
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: echo "playwright=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.playwright }}
+    # Downloads only what the cache lacks; the system libraries are installed every time.
+    - shell: bash
+      run: |
+        # A stalled package mirror otherwise holds the job until it times out.
+        for attempt in 1 2 3; do
+          timeout --kill-after=10 240 pnpm exec playwright install --with-deps chromium webkit && exit 0
+          echo "::warning::Playwright installation attempt $attempt failed or stalled"
+          sudo pkill -9 apt-get || true
+          sudo dpkg --configure -a || true
+        done
+        exit 1

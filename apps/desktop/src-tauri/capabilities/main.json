@@ -1,0 +1,35 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The editor page: its own commands and opening web and mail links. No file system or shell access.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-boot",
+    "allow-subscribe",
+    "allow-list-files",
+    "allow-read-doc",
+    "allow-write-doc",
+    "allow-create-doc",
+    "allow-rename",
+    "allow-delete-doc",
+    "allow-save-image",
+    "allow-pick-path",
+    "allow-open-path",
+    "allow-open-dropped",
+    "allow-close-workspace",
+    "allow-ready",
+    "allow-defer-close",
+    "allow-finish-close",
+    "allow-export-pdf",
+    "allow-context-menu",
+    "allow-undo-state",
+    "allow-window-theme",
+    "allow-can-update",
+    "allow-download-update",
+    "allow-install-update",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+name: Nightly
+
+# What is too slow or too scarce for every change. The markdown engine's fuzz suite with a large
+# budget and a new seed: a failure prints `mode seed:case`; FUZZ_SEED=<seed> with the same FUZZ_CASES
+# replays it locally. And the desktop app on Apple silicon, as CI tests it on Intel Macs.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Cases per mode
+        default: "100000"
+        type: string
+      seed:
+        description: Seed (empty for the run number)
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Markdown engine fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - env:
+          FUZZ_CASES: ${{ inputs.cases || '100000' }}
+          FUZZ_SEED: ${{ inputs.seed || github.run_number }}
+        run: pnpm exec vitest run --project unit packages/editor/test/unit/markdown/fuzz.test.ts
+
+  apple-silicon:
+    name: Desktop app on Apple silicon
+    runs-on: macos-26
+    # The update test adds release builds of its own.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: pnpm test:desktop

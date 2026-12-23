@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-defer-close"
+description = "Enables the defer_close command without any pre-configured scope."
+commands.allow = ["defer_close"]
+
+[[permission]]
+identifier = "deny-defer-close"
+description = "Denies the defer_close command without any pre-configured scope."
+commands.deny = ["defer_close"]

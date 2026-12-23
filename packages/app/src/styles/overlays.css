@@ -1,0 +1,452 @@
+/* Floating formatting toolbar. */
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  box-shadow: var(--shadow);
+}
+
+.toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 22px;
+  flex: none;
+  background: var(--border);
+}
+
+.tool {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+.tool:hover,
+.tool[aria-pressed="true"],
+.tool[aria-expanded="true"] {
+  border-color: var(--border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tool-dropdown {
+  width: auto;
+  padding: 0 6px 0 8px;
+}
+
+.tool-dropdown .chevron {
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+}
+
+.tool-submenu {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  box-shadow: var(--shadow);
+}
+
+/* Find bar. */
+.find-bar {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  box-shadow: var(--shadow);
+  animation: menu-in 0.15s ease;
+}
+
+.find-bar input {
+  width: 230px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.find-bar input:focus {
+  border-color: var(--accent);
+  background: var(--editor-bg);
+}
+
+.find-bar input::placeholder {
+  color: var(--text-muted);
+}
+
+.find-count {
+  min-width: 54px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.find-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.find-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.find-btn:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.find-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Modals. */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--modal-overlay);
+  backdrop-filter: blur(2px);
+  animation: appear 0.2s ease;
+}
+
+.modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 1201;
+  width: min(540px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--modal-bg);
+  box-shadow: var(--modal-shadow);
+  animation: modal-in 0.2s ease;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -47%);
+  }
+}
+
+.modal-content {
+  padding: 20px;
+}
+
+.modal-title {
+  margin: 0 0 10px;
+  color: var(--modal-title);
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.modal-message {
+  margin: 0 0 16px;
+  color: var(--modal-message);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.modal-fields {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.modal-field {
+  display: grid;
+  gap: 6px;
+}
+
+.modal-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.modal-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--editor-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+}
+
+.modal-textarea {
+  height: auto;
+  min-height: 180px;
+  padding: 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.modal-input:focus {
+  border-color: var(--accent);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.modal-actions .btn {
+  flex: 1;
+}
+
+.btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: none;
+}
+
+.btn-primary {
+  background: var(--modal-primary);
+  color: var(--modal-primary-text);
+}
+
+.btn-primary:hover {
+  background: var(--modal-primary-hover);
+}
+
+.btn-danger {
+  background: var(--modal-danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover {
+  background: var(--modal-danger-hover);
+}
+
+.btn-neutral {
+  background: var(--modal-neutral);
+  color: var(--modal-neutral-text);
+}
+
+.btn-neutral:hover {
+  background: var(--modal-neutral-hover);
+}
+
+.modal-hint {
+  margin: 0;
+  color: var(--modal-hint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.picker-modal {
+  width: min(640px, calc(100vw - 28px));
+}
+
+/* Drag and drop. */
+.drop-overlay {
+  position: fixed;
+  inset: 24px;
+  z-index: 2500;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--drag-over-bg) 86%, transparent);
+  color: var(--accent);
+  pointer-events: none;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.16);
+}
+
+.drop-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--editor-bg);
+  color: var(--editor-text);
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: var(--modal-shadow);
+}
+
+.drop-card svg {
+  color: var(--accent);
+}
+
+.drop-active .container {
+  filter: saturate(0.85);
+}
+
+/* Tooltip. */
+.tooltip {
+  position: fixed;
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border: 1px solid var(--tooltip-border);
+  border-radius: 8px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  box-shadow: var(--tooltip-shadow);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  animation: tooltip-in 0.12s ease;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+.tooltip-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tooltip-keys {
+  display: inline-flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.tooltip kbd {
+  min-width: 1.25em;
+  padding: 1px 5px;
+  border: 1px solid var(--tooltip-kbd-border);
+  border-radius: 4px;
+  background: var(--tooltip-kbd-bg);
+  color: var(--tooltip-kbd-text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Desktop update notice. */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.update-banner .btn {
+  padding: 7px 12px;
+}
+
+.update-banner div {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+/* Over the whole window while an update installs and the app restarts. */
+.update-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  background: var(--modal-overlay);
+  backdrop-filter: blur(2px);
+  color: var(--text);
+  font-size: 14px;
+  cursor: progress;
+}

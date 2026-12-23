@@ -1,0 +1,64 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Markdown-OS",
+  "mainBinaryName": "Markdown-OS",
+  "identifier": "com.markdownos.desktop",
+  "build": {
+    "frontendDist": "../../../packages/app/dist/desktop",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "pnpm --filter @markdown-os/app exec vite --mode desktop",
+    "beforeBuildCommand": "pnpm --filter @markdown-os/app build:desktop",
+    "removeUnusedCommands": true
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "dangerousDisableAssetCspModification": true,
+      "freezePrototype": false
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis"],
+    "category": "DeveloperTool",
+    "shortDescription": "Fast, local-first WYSIWYG Markdown editor",
+    "longDescription": "Markdown-OS edits markdown files and folders in place, without rewriting what you did not touch.",
+    "copyright": "Copyright Markdown-OS contributors. Apache-2.0.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown"],
+        "name": "Markdown document",
+        "description": "Markdown document",
+        "role": "Editor",
+        "rank": "Default",
+        "contentTypes": ["net.daringfireball.markdown"]
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJGM0Q1RjgyQUIwQzgwMzYKUldRMmdBeXJnbDg5djE0b1UyQi83YmlBQjJteVdBUUNQdjk4N0hsYTBHWDVTcTRIZWQrZkhSajUK",
+      "endpoints": [
+        "https://github.com/elena-cabrera/markdown-os/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

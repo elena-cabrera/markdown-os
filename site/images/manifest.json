@@ -1,0 +1,58 @@
+{
+  "editor-light": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      960,
+      1440,
+      1920,
+      2880
+    ]
+  },
+  "editor-dark": {
+    "width": 2880,
+    "height": 1800,
+    "widths": [
+      960,
+      1440,
+      1920,
+      2880
+    ]
+  },
+  "details-light": {
+    "width": 1960,
+    "height": 1200,
+    "widths": [
+      720,
+      1080,
+      1440,
+      1960
+    ]
+  },
+  "details-dark": {
+    "width": 1960,
+    "height": 1200,
+    "widths": [
+      720,
+      1080,
+      1440,
+      1960
+    ]
+  },
+  "phone-light": {
+    "width": 780,
+    "height": 1560,
+    "widths": [
+      390,
+      780
+    ]
+  },
+  "phone-dark": {
+    "width": 780,
+    "height": 1560,
+    "widths": [
+      390,
+      780
+    ]
+  }
+}

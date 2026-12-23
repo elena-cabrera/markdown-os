@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" class="booting">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Markdown-OS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>(()=>{const r=document.documentElement;let t=null,c=null;try{t=localStorage.getItem("markdown-os-theme");c=localStorage.getItem("markdown-os-sidebar-collapsed")}catch{}r.dataset.theme=["light","dark","dracula","nord-light","nord-dark","lofi"].includes(t)?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(c==="true")r.classList.add("sidebar-collapsed")})()</script>
+    <script type="module" src="/src/main.tsx"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="container">
+        <aside class="sidebar panel"></aside>
+        <main class="main panel">
+          <div class="boot-bar"></div>
+          <p class="boot-message">Loading markdown document...</p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

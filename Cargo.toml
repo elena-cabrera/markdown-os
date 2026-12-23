@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "apps/desktop/src-tauri"]
+# Plain `cargo build/test/clippy` skips the desktop app, which needs the system webview's
+# development files on Linux. `--workspace` or `-p markdown-os-desktop` includes it.
+default-members = ["crates/core", "crates/cli"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/elena-cabrera/markdown-os"
+
+[workspace.dependencies]
+markdown-os-core = { path = "crates/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

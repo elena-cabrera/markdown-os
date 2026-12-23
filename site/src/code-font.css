@@ -1,0 +1,7 @@
+/* Only pages that show code blocks load the code font; the others keep the fallback. */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("MONO_400") format("woff2");
+}
