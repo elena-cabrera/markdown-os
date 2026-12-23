@@ -4,6 +4,8 @@
  * short tail, so that such a change copies the tail and not all of the text.
  */
 const TAIL = 256;
+/** Whitespace, which linkify never takes into an address (it does take U+FEFF). */
+export const BREAKS_ADDRESS = /[^\S\ufeff]/;
 
 export class Output {
   private readonly head: string[] = [];
@@ -65,6 +67,18 @@ export class Output {
       if (at >= 0) return end + at + 1;
     }
     return 0;
+  }
+
+  /** Where the text after the last whitespace starts, or `from` if later: what an address reads. */
+  wordStart(from: number): number {
+    let end = this.length;
+    for (let i = this.head.length; i >= 0 && end > from; i--) {
+      const part = i === this.head.length ? this.tail : (this.head[i] as string);
+      end -= part.length;
+      for (let j = part.length - 1; j >= 0 && end + j >= from; j--)
+        if (BREAKS_ADDRESS.test(part[j] as string)) return end + j + 1;
+    }
+    return from;
   }
 
   toString(): string {

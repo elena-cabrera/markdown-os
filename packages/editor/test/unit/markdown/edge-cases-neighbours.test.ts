@@ -59,7 +59,7 @@ describe("a list where one item changes", () => {
       const at = nodePos(doc, "paragraph", 1);
       tr.delete(at, at + (doc.nodeAt(at) as Node).nodeSize);
     });
-    expect(out).toBe("1. one\n\n2. two\n\n3. three\n");
+    expect(out).toBe("1. one\n\n2. two\n3. three\n");
   });
 
   it("keeps the delimiter of the items an edit did not touch", () => {

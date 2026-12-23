@@ -214,6 +214,21 @@ describe("edits found by fuzzing keep content and stay small", () => {
     expect(readsAs(toMarkdown(written), written)).toBe(true);
   });
 
+  it.each([
+    "Intro line.\nRepo: https://github.com/a/b`#main` here.\n",
+    "Intro: **https://e.com/api**`x` here.\n",
+  ])("a bare URL followed by a code span is kept when another line is edited: %j", (source) => {
+    const { out } = edit(source, (tr) => tr.insert(find(tr.doc, "Intro") + 5, text("s")));
+    expect(out).toBe(source.replace("Intro", "Intros"));
+  });
+
+  it("a colon after a footnote reference in mid-line is not escaped", () => {
+    const source = "See [^1]: details here.\n\n[^1]: The note.\n";
+    expect(toMarkdown(parseMarkdown(source).doc)).toBe(source);
+    const { out } = edit(source, (tr) => tr.insert(find(tr.doc, "details") + 7, text("s")));
+    expect(out).toBe(source.replace("details", "detailss"));
+  });
+
   it("a paragraph moved out of a list does not let a lazy line open a block", () => {
     const { out, edited } = edit("- a\n=\n", (tr, doc) => {
       const item = doc.child(0).child(0);

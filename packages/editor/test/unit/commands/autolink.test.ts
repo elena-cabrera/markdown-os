@@ -168,4 +168,19 @@ describe("typed addresses", () => {
     ed.type(". now");
     expect(links(ed.doc)).toEqual([]);
   });
+
+  it("a letter typed inside an address of a very long paragraph saves that letter only", () => {
+    const text = `${Array.from({ length: 800 }, (_, i) => `word ${i} at https://ex.com/d${i} ok.`).join(" ")}\n`;
+    const ed = typedAfter(text, "https://ex.com/d40", "Z");
+    expect(ed.save()).toBe(text.replace("https://ex.com/d40 ", "https://ex.com/d40Z "));
+  });
+
+  it.each([
+    'Go <a href="/u">see https://x.com/ab here</a> now.\n',
+    'Go <a href="/u">see https://x.com/ab</a> now.\n',
+  ])("an address inside an HTML anchor stays plain text: %j", (text) => {
+    const ed = typedAfter(text, "x.com/a", "Z");
+    expect(links(ed.doc)).toEqual([]);
+    expect(ed.save()).toBe(text.replace("x.com/a", "x.com/aZ"));
+  });
 });

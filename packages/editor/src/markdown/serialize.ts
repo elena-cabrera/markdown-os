@@ -345,7 +345,7 @@ class Writer {
           marker,
           apart:
             LIST_TYPES.has(child.type.name) && !child.attrs.tight
-              ? () => this.join(write(true))
+              ? () => this.join(this.seal(write(true)))
               : null,
         });
       }
@@ -449,26 +449,47 @@ class Writer {
   }
 
   /**
-   * A rewritten leaf, one chunk per line. Line `i` stands for the block's original line `i` when
-   * both are empty, both only spaces or both hold text, so containers give it that line's own
-   * prefix (`>>`, a lazy continuation, a tab after a list marker). The spaces of a line holding
-   * nothing else are its container's prefix, not code's: such a line takes a new one. Where the
-   * block was, its lines also keep the author's spaces (see `authored.ts`).
+   * A rewritten leaf, one chunk per line. The lines the edit left alone at its ends stand for
+   * themselves, the others for the block's original line at the same place when both are empty,
+   * both only spaces or both hold text, so containers give them that line's own prefix (`>>`, a
+   * lazy continuation, a tab after a list marker); the first line always stands for the block's
+   * first line. The spaces of a line holding nothing else are its container's prefix, not code's:
+   * such a line takes a new one. Where the block was, its lines also keep the author's spaces
+   * (see `authored.ts`). Each line keeps the ending of the original line whose text it carries,
+   * a new one takes the file's.
    */
   private leafLines(markdown: string, record: BlockRecord | null, inPlace: boolean): Chunk[] {
     if (!record) return [this.text(markdown)];
+    const { lines } = this.source;
     const kind = (text: string) => (emptyLine(text) ? 0 : text.trim() === "" ? 1 : 2);
     const authored = inPlace ? authoredLines(record, this.source) : null;
-    return markdown.split("\n").map((text, i) => {
-      const line = record.start + i;
-      const original =
-        line < record.end ? lineAt(this.source, record.parent, line).rest : undefined;
-      if (original === undefined || kind(text) !== kind(original))
-        return this.raw((authored?.(text) ?? text) + this.eol);
+    const texts = markdown.split("\n");
+    const originals: string[] = [];
+    for (let line = record.start; line < record.end; line++)
+      originals.push(lineAt(this.source, record.parent, line).rest);
+    const fits = (text: string, original: string | undefined): original is string =>
+      original !== undefined && kind(text) === kind(original);
+    const same = (i: number, at: number) => {
+      const [text, original] = [texts[i] as string, originals[at]];
+      return !!authored && fits(text, original) && authored(text, original) === original;
+    };
+    // Lines the edit left alone at either end stand for themselves.
+    const [n, m] = [texts.length, originals.length];
+    let head = 0;
+    while (head < Math.min(n, m) && same(head, head)) head++;
+    let tail = 0;
+    while (tail < Math.min(n, m) - head && same(n - 1 - tail, m - 1 - tail)) tail++;
+    return texts.map((text, i): Chunk => {
+      const at = i >= n - tail ? i - n + m : i < m - tail ? i : null;
+      const eol = at === null ? this.eol : lines.eolOf(record.start + at);
+      // The first line stays where the block starts, after its prefix and as far in.
+      const place = i === 0 && at !== null ? 0 : at;
+      const original = place === null ? undefined : originals[place];
+      if (!fits(text, original)) return this.raw((authored?.(text) ?? text) + eol);
+      const line = record.start + (place as number);
       const own = authored?.(text, original);
-      if (own === original)
+      if (own === original && eol === lines.eolOf(line))
         return { kind: "lines", level: record.parent, from: line, to: line + 1 };
-      const eol = this.source.lines.eolOf(line);
       return { kind: "text", text: (own ?? text) + eol, level: record.parent, line };
     });
   }
@@ -543,7 +564,7 @@ class Writer {
 
   /**
    * `moved`: the list is not where it was, so its tabs stand for other widths. `apart`: a loose
-   * list's items are apart by a blank line even where they were not.
+   * list's items are apart by a blank line even where they were not (see `seams`).
    */
   private list(
     node: Node,
@@ -579,6 +600,17 @@ class Writer {
     const places = claimed.map((itemRecord) =>
       record && itemRecord?.parent === record ? itemRecord : null,
     );
+    // Items that follow the item they followed in the source.
+    const adjacent = places.map(
+      (inPlace, index) => !!inPlace?.prev && inPlace.prev === claimed[index - 1],
+    );
+    // Set apart, a list keeps the blank lines it had and takes one where items were taken out,
+    // put in or moved; with no such place, under the item that had blank lines in it, else before
+    // its last item. One is enough to keep it loose.
+    const seams = adjacent.includes(false, 1);
+    const loose = places.findIndex((item) => !!item && blankBetween(item));
+    const seam = Math.min(loose < 0 ? node.childCount : loose + 1, node.childCount - 1);
+    const setApart = (index: number) => !adjacent[index] || (!seams && index === seam);
     node.forEach((item, offset, index) => {
       const itemPos = pos + 1 + offset;
       const itemRecord = claimed[index] as BlockRecord | null;
@@ -598,8 +630,8 @@ class Writer {
       else number++;
       const wanted = ordered ? `${writableStart(number)}${marker}` : marker;
       if (index > 0) {
-        const adjacent = inPlace && prevItem && inPlace.prev === prevItem;
-        if (adjacent && inPlace.start > (prevItem as BlockRecord).end) {
+        const neighbours = adjacent[index];
+        if (neighbours && inPlace && inPlace.start > (prevItem as BlockRecord).end) {
           const gap: Chunk = {
             kind: "lines",
             level: record,
@@ -612,7 +644,7 @@ class Writer {
           );
         } else if (
           !node.attrs.tight &&
-          (apart || (!adjacent && apartInSource(record, places, index)))
+          ((apart && setApart(index)) || (!neighbours && apartInSource(record, places, index)))
         )
           out.push(this.text(""));
       }
@@ -840,13 +872,14 @@ class Writer {
     const tail: Chunk[] = last
       ? [{ kind: "lines", level: null, from: last.end, to: lines.count }]
       : [];
-    const settled = this.settle(body, {
+    const sealed = this.seal([...body, ...tail]);
+    const settled = this.settle(sealed.slice(0, body.length), {
       atStart: frontmatter === null && this.join(head) === "",
       bom: lines.bom,
-      tail: this.join(tail),
+      tail: this.join(sealed.slice(body.length)),
       finalEol: lines.finalEol,
     });
-    out += this.join([...head, ...settled, ...tail]);
+    out += this.join([...head, ...settled, ...sealed.slice(body.length)]);
     return lines.finalEol ? out : stripFinalEol(out);
   }
 
@@ -886,6 +919,27 @@ class Writer {
       const replaced = rewritten.get(i);
       if (replaced === undefined) append(out, body.slice(group.sepStart, end(i)));
       else out.push(this.raw(replaced));
+    });
+    return out;
+  }
+
+  /**
+   * Top-level `chunks` where a lone CR no longer comes right before a line feed, which would read
+   * as one CRLF with it: the CR becomes a line feed if it was written again, else the line feed
+   * a CRLF.
+   */
+  private seal(chunks: Chunk[]): Chunk[] {
+    const out = [...chunks];
+    let prev = -1;
+    out.forEach((chunk, i) => {
+      const text = this.materialize(chunk);
+      if (!text) return;
+      const before = out[prev];
+      if (text[0] === "\n" && before && this.materialize(before).endsWith("\r")) {
+        if (before.kind === "text") out[prev] = this.raw(`${before.text.slice(0, -1)}\n`);
+        else out[i] = this.raw(`\r${text}`);
+      }
+      prev = i;
     });
     return out;
   }

@@ -276,6 +276,8 @@ class InlineWriter {
   private readonly env: ParseEnv;
   /** Built when first needed (see `around`). */
   private runs: PlainRun[] | null = null;
+  /** Where the last bare link written starts, while what is before it stays as written. */
+  private address = -1;
 
   constructor(parent: Node, context: InlineContext, level: EscapeLevel, env: ParseEnv) {
     this.context = context;
@@ -313,6 +315,7 @@ class InlineWriter {
 
   /** Replaces what is written between `from` and `to`. */
   private rewrite(from: number, to: number, text: string): void {
+    if (from < this.address) this.address = -1;
     this.out.replace(from, to, text);
     this.last = this.out.charBefore(this.out.length);
   }
@@ -415,9 +418,11 @@ class InlineWriter {
       return true;
     }
     // The most careful level writes a bare URL as a link: what follows it can still extend it.
-    if (kind !== "bare" || this.level === 2 || !this.readsBare(text, href, around, next))
+    if (kind !== "bare" || this.level === 2 || !this.readsBare(text, href, around, index + 1))
       return false;
+    const looked = !this.markupBefore(around);
     this.syncMarks(around, index);
+    this.address = looked ? this.out.length : -1;
     this.emit(text);
     return true;
   }
@@ -428,7 +433,8 @@ class InlineWriter {
    * after it too (`https://a.b/c_` takes the `_` that would close emphasis), and any other in
    * the run of text it is in (`qwww.a.b` or `www.a.b1.` would not be the same link).
    */
-  private readsBare(text: string, href: string, around: readonly Mark[], next?: Node): boolean {
+  private readsBare(text: string, href: string, around: readonly Mark[], index: number): boolean {
+    const next = this.children[index];
     const target = next ? markupMarks(next) : [];
     const closing = around.filter((mark) => !mark.isInSet(target));
     const opening = target.filter((mark) => !mark.isInSet(around));
@@ -438,23 +444,37 @@ class InlineWriter {
         .reverse()
         .map((mark) => this.closingMarkup(mark))
         .join("") + opening.map(openingChar).join("");
-    const markupBefore =
-      around.some((mark) => !this.stack.some((open) => open.mark.eq(mark))) ||
-      this.stack.some((open) => !open.mark.isInSet(around));
-    const before = markupBefore ? "" : this.out.slice(this.out.lineStart());
+    const markupBefore = this.markupBefore(around);
 
-    if (/^[a-z][a-z0-9.+-]*:\/\//i.test(text) && !/[a-z0-9.+-]$/i.test(before)) {
-      const after = plain ?? (next && (next.isText ? "`" : firstWritten(next))) ?? "";
+    if (
+      /^[a-z][a-z0-9.+-]*:\/\//i.test(text) &&
+      (markupBefore || !/[a-z0-9.+-]/i.test(this.last))
+    ) {
+      const after =
+        plain ?? (next && (next.isText ? this.writtenCode(index)[0] : firstWritten(next))) ?? "";
       const found = md.linkify.matchAtStart(text + markupAfter + after);
       if (found) return found.url.replace(/\*+$/, "") === text && href === text;
     }
     // Text right after an escape or entity is not linked.
     if (!markupBefore && this.endsInEscapeOrReference()) return false;
+    // No address holds whitespace. After a bare link checked with what is before it, linking
+    // goes on as it would from the character before that link, so reading from there is enough.
+    const before = markupBefore
+      ? ""
+      : this.out.slice(this.out.wordStart(Math.max(0, this.address - 1)));
     const start = before.length;
     const first = md.linkify
       .match(before + text + (markupAfter ? "" : (plain ?? "")))
       ?.find((found) => found.lastIndex > start);
     return first?.index === start && first.lastIndex === start + text.length && first.url === href;
+  }
+
+  /** Whether markup is written between what is written and text with the marks `around`. */
+  private markupBefore(around: readonly Mark[]): boolean {
+    return (
+      around.some((mark) => !this.stack.some((open) => open.mark.eq(mark))) ||
+      this.stack.some((open) => !open.mark.isInSet(around))
+    );
   }
 
   /** What closes `mark`, open already or about to be. */
@@ -533,14 +553,28 @@ class InlineWriter {
 
   /**
    * The marks of `target` that open at the child at `index`, outermost first: the longest, and
-   * of those over the same text the one that goes outside (see `nesting.ts`).
+   * of those over the same text the one that goes outside (see `nesting.ts`). A mark that goes
+   * inside a link opening with it stays inside, to open again after the link if it runs on and
+   * can open there (not before a space).
    */
   private opening(target: readonly Mark[], index: number): Mark[] {
     const opening = target.filter((mark) => !this.stack.some((open) => open.mark.eq(mark)));
     if (opening.length < 2) return opening;
     const reach = new Map(opening.map((mark) => [mark, this.reach(mark, index)]));
     const length = (mark: Mark) => reach.get(mark) as number;
-    return opening.sort((a, b) => length(b) - length(a) || outerFirst(a, b));
+    const inLink = (a: Mark, b: Mark) => {
+      // A tag right inside a link is not told from one around it, which may hold more.
+      if (b.type.name !== "link" || a.type.name === "html_tag" || outerFirst(a, b) <= 0)
+        return false;
+      const after = this.children[index + length(b)];
+      if (!after) return true;
+      const first = after.isText ? String.fromCodePoint(after.text?.codePointAt(0) ?? 32) : "";
+      return charClass(first || firstWritten(after)) !== "space";
+    };
+    return opening.sort(
+      (a, b) =>
+        Number(inLink(a, b)) - Number(inLink(b, a)) || length(b) - length(a) || outerFirst(a, b),
+    );
   }
 
   /**
@@ -670,7 +704,10 @@ class InlineWriter {
     // A footnote reference opening a line, then `:`, would define the footnote. In link text,
     // then `(` or `[`, it would be a link of its own, which link text cannot hold.
     const colon =
-      !head && escaped.startsWith(":") && FOOTNOTE_LINE.test(this.out.slice(this.out.lineStart()));
+      !head &&
+      escaped.startsWith(":") &&
+      this.last === "]" &&
+      FOOTNOTE_LINE.test(this.out.slice(this.out.lineStart()));
     const afterNote = !head && this.children[index - 1]?.type.name === "footnote_ref";
     const inLink = afterNote && /^[([]/.test(escaped) && this.inLinkText();
     this.emit(head + (colon || inLink ? "\\" : "") + escaped + tail);
@@ -692,6 +729,13 @@ class InlineWriter {
   }
 
   private code(index: number): number {
+    const [written, end] = this.writtenCode(index);
+    this.emit(written);
+    return end;
+  }
+
+  /** The code span starting with the child at `index` as written, and the index after it. */
+  private writtenCode(index: number): [string, number] {
     const first = this.children[index] as Node;
     const marks = markupMarks(first);
     let content = "";
@@ -716,9 +760,8 @@ class InlineWriter {
         .every((node) =>
           node.marks.some((mark) => mark.type.name === "code" && mark.attrs.markup === markup),
         );
-    if (kept) this.emit(this.context === "cell" ? markup.replace(/\|/g, "\\|") : markup);
-    else this.emit(codeSpan(content, this.context === "cell", this.level < 2 ? markup : ""));
-    return end;
+    if (kept) return [this.context === "cell" ? markup.replace(/\|/g, "\\|") : markup, end];
+    return [codeSpan(content, this.context === "cell", this.level < 2 ? markup : ""), end];
   }
 
   private image(node: Node): string {

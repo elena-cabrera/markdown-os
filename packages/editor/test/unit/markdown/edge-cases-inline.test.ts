@@ -195,6 +195,42 @@ describe("a vertical tab at the edge of a cell", () => {
   });
 });
 
+describe("text typed right after a link with formatting inside it", () => {
+  /** Types `typed` after `word`, with the marks there but the link. */
+  const typeAfter = (source: string, word: string, typed: string) =>
+    edit(source, (tr, doc) => {
+      const at = find(doc, word) + word.length;
+      const marks = doc
+        .resolve(at)
+        .marks()
+        .filter((mark) => mark.type !== m.link);
+      tr.insert(at, text(typed, marks));
+    });
+
+  it.each([
+    ["see [**docs**](/u) end", "see [**docs**](/u)**x** end"],
+    ["see [_docs_](/u) end", "see [_docs_](/u)_x_ end"],
+    ["see **[docs](/u)** end", "see **[docs](/u)x** end"],
+  ])("leaves the link of %j as written", (source, expected) => {
+    expect(typeAfter(source, "docs", "x")).toBe(expected);
+  });
+
+  it.each([
+    "Known result<sup>[1](#r1),[2](#r2)</sup> holds.\n",
+    "Press <kbd>[Ctrl](#k)+[C](#k)</kbd> now.\n",
+    "Both **[a](/u)b** and _[c](/u)d_ here.\n",
+  ])("leaves formatting that opens with a link and runs on as it was: %j", (source) => {
+    const last = source.trimEnd().split(" ").at(-1) as string;
+    expect(typeAfter(source, last, "s")).toBe(source.replace(last, `${last}s`));
+  });
+
+  it("takes the formatting out of the link when it could not open again after it", () => {
+    expect(typeAfter("see [**docs**](/u) end", "docs", " more")).toBe(
+      "see **[docs](/u) more** end",
+    );
+  });
+});
+
 describe("a new item in a loose list", () => {
   it("between items with no blank line has none either", () => {
     const out = edit("- a\n- b\n\n- c\n", (tr, doc) => {
@@ -217,6 +253,24 @@ describe("a new item in a loose list", () => {
       tr.insert(at + (doc.nodeAt(at) as Node).nodeSize - 1, bullets(item(paragraph("four"))));
     });
     expect(out).toBe("- one\n\n- two\n- three\n  - four\n");
+  });
+});
+
+describe("a loose list that loses its only loose item", () => {
+  it("keeps it loose with one blank line where the item was", () => {
+    const out = edit("- a\n- b\n- c\n- d\n    \n    para\n- e\n- f\n", (tr, doc) => {
+      const at = nodePos(doc, "list_item", 3);
+      tr.delete(at, at + (doc.nodeAt(at) as Node).nodeSize);
+    });
+    expect(out).toBe("- a\n- b\n- c\n\n- e\n- f\n");
+  });
+
+  it("keeps it loose with one blank line before its last item when that item was the last", () => {
+    const out = edit("- a\n- b\n- c\n- d\n\n  para\n", (tr, doc) => {
+      const at = nodePos(doc, "list_item", 3);
+      tr.delete(at, at + (doc.nodeAt(at) as Node).nodeSize);
+    });
+    expect(out).toBe("- a\n- b\n\n- c\n");
   });
 });
 

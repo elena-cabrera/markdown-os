@@ -72,6 +72,59 @@ describe("line endings", () => {
   });
 });
 
+describe("line endings of a block written again", () => {
+  const removeLine = (source: string, from: string, to: string) =>
+    edit(source, (tr, doc) => tr.delete(find(doc, from), find(doc, to)));
+
+  it("a kept last line keeps its own ending, so a lone CR before it cannot eat the blank line", () => {
+    expect(removeLine("# T\n\na\rb\n\n# h\n", "a", "b")).toBe("# T\n\nb\n\n# h\n");
+    expect(removeLine("> quote\r> more\n\n```\nx\n```\n", "quote", "more")).toBe(
+      "> more\n\n```\nx\n```\n",
+    );
+  });
+
+  it("the lines after a removed one keep their endings", () => {
+    expect(removeLine("> line one\r\n> line two\r\n> three\n", "line one", "line two")).toBe(
+      "> line two\r\n> three\n",
+    );
+    expect(removeLine("    one\r\n    two\r\n    three\r", "one", "two")).toBe(
+      "    two\r\n    three\r",
+    );
+  });
+
+  it("a file that starts with lone CRs keeps the LF endings after the edit", () => {
+    expect(removeLine("intro\r\rquote\rmore\n\nnext\nlast\n", "quote", "more")).toBe(
+      "intro\r\rmore\n\nnext\nlast\n",
+    );
+  });
+
+  it("a line inserted in code takes the file's ending and leaves those around it", () => {
+    const out = edit("```\r\na\rb\rc\r\n```\r\n", (tr, doc) =>
+      tr.insert(after(doc, "b"), text("\nnew")),
+    );
+    expect(out).toBe("```\r\na\rb\rnew\r\nc\r\n```\r\n");
+  });
+
+  it.each([
+    ["a\rb\n\r\nc\n", "a\r\r\nc\n"],
+    ["- a\r  b\n- c\n", "- a\r- c\n"],
+    ["a\rb\n# c\n", "a\r# c\n"],
+    ["a\rb\n\rc\n", "a\r\rc\n"],
+    ["> a\r> b\n\r\nc\n", "> a\r\r\nc\n"],
+  ])("a lone CR that no line feed follows stays in %j", (source, expected) => {
+    const out = edit(source, (tr, doc) => tr.delete(after(doc, "a"), after(doc, "b")));
+    expect(out).toBe(expected);
+  });
+
+  it("a line of code emptied after a lone CR does not join it", () => {
+    const out = edit("p\n\n```\nx\ry\nz\n```\n", (tr, doc) =>
+      tr.delete(find(doc, "y"), find(doc, "y") + 1),
+    );
+    expect(out.split(/\r\n|\r|\n/)).toEqual(["p", "", "```", "x", "", "z", "```", ""]);
+    expect(out.startsWith("p\n\n```\nx\r")).toBe(true);
+  });
+});
+
 describe("whitespace markdown keeps", () => {
   it("ideographic spaces opening a paragraph are written as they are", () => {
     const out = edit("\u3000\u3000今天天气很好。\n", (tr, doc) =>
@@ -315,6 +368,33 @@ describe("lines kept as the author wrote them", () => {
       "* First\n* Steps:\n\n  ```python\n  def f():\n      a = 1\n      \n      return a\n  ```\n* Third\n";
     const out = edit(source, (tr, doc) => tr.insert(after(doc, "return a"), text(" + 1")));
     expect(out).toBe(source.replace("return a", "return a + 1"));
+  });
+
+  it.each([["ab\n\tx\n"], ["> ab\n>\t\tx\n"], ["- ab\n\t\tx\n"]])(
+    "a line of %j indented with a tab keeps it when another line changes",
+    (source) => {
+      const out = edit(source, (tr, doc) => tr.insert(after(doc, "ab"), text("Z")));
+      expect(out).toBe(source.replace("ab", "abZ"));
+    },
+  );
+
+  it("a line indented with a tab and ending in a hard break keeps the tab", () => {
+    const out = edit("ab\n\tx  \ncd\n", (tr, doc) => tr.insert(after(doc, "ab"), text("Z")));
+    expect(out).toBe("abZ\n\tx  \ncd\n");
+  });
+
+  it.each([["  ```\n\t\tx\nab\n  ```\n"], ["  ```\n\t \tx\nab\n  ```\n"]])(
+    "a line of fenced code in %j whose tabs the fence's indent only partly takes keeps them",
+    (source) => {
+      const out = edit(source, (tr, doc) => tr.insert(after(doc, "ab"), text("Z")));
+      expect(out).toBe(source.replace("ab", "  abZ"));
+    },
+  );
+
+  it("a line of fenced code indented with a tab keeps it when another line changes", () => {
+    const source = "  ```\n\tx\nab\n  ```\n";
+    const out = edit(source, (tr, doc) => tr.insert(after(doc, "ab"), text("Z")));
+    expect(out.split("\n").slice(0, 2)).toEqual(["  ```", "\tx"]);
   });
 
   it("a heading taken to another level keeps its closing hashes and spacing", () => {
