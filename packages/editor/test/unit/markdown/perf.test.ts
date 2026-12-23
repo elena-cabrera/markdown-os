@@ -50,3 +50,30 @@ describe("performance on 1 MB", () => {
     expect(ms).toBeLessThan(5);
   });
 });
+
+describe("performance on long paragraphs", () => {
+  it("opens and saves a paragraph full of `<` and `[` in under 300 ms", () => {
+    for (const unit of ["a < b ", "see [1] "]) {
+      const text = `${unit.repeat(20_000)}\n`;
+      const ms = time(() => {
+        const { doc, source } = parseMarkdown(text);
+        const typed = new Transform(doc).insert(2, schema.text("x")).doc;
+        serializeMarkdown(typed, source);
+      }, 3);
+      expect(ms).toBeLessThan(300);
+    }
+  });
+
+  it("saves a paragraph of words, emphasis and code in time that grows with its length, not its square", () => {
+    const saveAfterKeystroke = (units: number) => {
+      const { doc, source } = parseMarkdown(`${"w *em* `c` ".repeat(units)}\n`);
+      const typed = new Transform(doc).insert(
+        Math.floor(doc.content.size / 2),
+        schema.text("x"),
+      ).doc;
+      return time(() => serializeMarkdown(typed, source), 3);
+    };
+    const short = saveAfterKeystroke(8_000);
+    expect(saveAfterKeystroke(32_000) / short).toBeLessThan(8);
+  });
+});

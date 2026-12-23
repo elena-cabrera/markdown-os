@@ -24,15 +24,29 @@ export interface BlockRecord {
   splits?: Map<number, LineSplit>;
 }
 
-/** A line as seen from inside a container: its own prefix and the content after it. */
-export interface LineSplit {
+/** A line cut after some columns: what was taken and what is left. */
+interface Cut {
   prefix: string;
   rest: string;
   /** Column (tabs expanded) at which `rest` starts. */
   col: number;
 }
 
-export type ParseEnv = Env & { footnotes?: Set<string> };
+/**
+ * A line as seen from inside a container: its own prefix and the content after it. Columns
+ * are counted as markdown-it counts them for tab stops: inside a quote, from the content of
+ * the quote around it (`base`, 0 outside any), not from the start of the line.
+ */
+export interface LineSplit extends Cut {
+  /** Column at which the content of the innermost quote around `rest` starts. */
+  base: number;
+}
+
+/**
+ * The environment markdown-it fills while parsing, with the footnote labels and, for each link
+ * destination and title defined by exactly one label, that label as written (see `definitions`).
+ */
+export type ParseEnv = Env & { footnotes?: Set<string>; labels?: Map<string, string> };
 
 export interface SourceMap {
   readonly lines: LineIndex;
@@ -45,7 +59,7 @@ export interface SourceMap {
   readonly env: ParseEnv;
 }
 
-function takeColumns(text: string, col: number, cols: number): LineSplit {
+function takeColumns(text: string, col: number, cols: number): Cut {
   let i = 0;
   let at = col;
   while (i < text.length && at - col < cols) {
@@ -87,11 +101,17 @@ const TASK_BOX = /^\[[ xX]\](?:[ \t]+|$)/;
 
 /**
  * The block marker matching `pattern` after less than four columns of indentation (spaces or
- * tabs, which count to the next tab stop), and the column after it.
+ * tabs, which count to the next tab stop), and the column after it. `known`: the parser found
+ * a marker there, so the indentation is not checked; tabs in nested quotes reach other stops
+ * than these columns say.
  */
-function blockMark(outer: LineSplit, pattern: RegExp): { mark: string; col: number } | null {
+function blockMark(
+  outer: LineSplit,
+  pattern: RegExp,
+  known = false,
+): { mark: string; col: number } | null {
   const indent = leadingColumns(outer.rest, outer.col);
-  if (indent >= 4) return null;
+  if (indent >= 4 && !known) return null;
   const spaces = /^[ \t]*/.exec(outer.rest)?.[0].length ?? 0;
   const found = pattern.exec(outer.rest.slice(spaces));
   if (!found) return null;
@@ -101,15 +121,41 @@ function blockMark(outer: LineSplit, pattern: RegExp): { mark: string; col: numb
   };
 }
 
+/**
+ * A quote's prefix. markdown-it counts the columns of a quote's content from the content of
+ * the quote around it, so inside nested quotes a tab reaches other stops than it seems to.
+ */
 function splitQuote(outer: LineSplit): LineSplit {
   const quote = blockMark(outer, /^>/);
-  if (!quote) return { prefix: "", rest: outer.rest, col: outer.col };
+  if (!quote) return { ...outer, prefix: "" };
   const space = takeColumns(outer.rest.slice(quote.mark.length), quote.col, 1);
-  return { prefix: quote.mark + space.prefix, rest: space.rest, col: space.col };
+  const col = space.col - outer.base;
+  return {
+    prefix: quote.mark + space.prefix,
+    rest: indentAsCounted(space.rest, col, outer.base),
+    col,
+    base: col,
+  };
 }
 
-function splitMarkerLine(outer: LineSplit): LineSplit | null {
-  const marker = blockMark(outer, LIST_MARK);
+/**
+ * The indentation that opens a quote's content, as spaces where it holds a tab: markdown-it
+ * counts its tab stops from the quote around (`shift` columns off), the rest of the content
+ * from the quote itself.
+ */
+function indentAsCounted(text: string, col: number, shift: number): string {
+  const indent = /^[ \t]*/.exec(text)?.[0] ?? "";
+  if (shift % 4 === 0 || !indent.includes("\t")) return text;
+  return " ".repeat(leadingColumns(indent, col + shift)) + text.slice(indent.length);
+}
+
+/** Columns from the start of `container`'s parent content to where `split` starts. */
+function parentColumns(container: BlockRecord, split: LineSplit, outer: LineSplit): number {
+  return split.col + (container.node.type.name === "blockquote" ? outer.base : 0) - outer.col;
+}
+
+function splitMarkerLine(outer: LineSplit): Cut | null {
+  const marker = blockMark(outer, LIST_MARK, true);
   if (!marker) return null;
   const after = outer.rest.slice(marker.mark.length);
   if (after.trim() === "") return { prefix: outer.rest, rest: "", col: marker.col + 1 };
@@ -132,27 +178,22 @@ function recordAt(records: BlockRecord[], line: number): BlockRecord | undefined
   return undefined;
 }
 
-function splitList(
-  source: SourceMap,
-  list: BlockRecord,
-  line: number,
-  outer: LineSplit,
-): LineSplit {
+function splitList(source: SourceMap, list: BlockRecord, line: number, outer: LineSplit): Cut {
   const item = recordAt(list.children, line);
   if (item && line === item.start) {
     const marker = splitMarkerLine(outer);
     if (marker) return marker;
   }
   if (outer.rest.trim() === "" || !item) return { prefix: outer.rest, rest: "", col: outer.col };
-  // Never seen since markers may follow tabs: should an item's first line not read as a marker
-  // line, it has no prefix rather than asking for its own first line again, forever.
+  // Should an item's first line not hold a marker, it has no prefix rather than asking for its
+  // own first line again, forever.
   if (line === item.start) return { prefix: "", rest: outer.rest, col: outer.col };
   const first = splitLine(source, list, item.start);
   const firstOuter = lineAt(source, list.parent, item.start);
   return takeColumns(outer.rest, outer.col, first.col - firstOuter.col);
 }
 
-function splitItem(item: BlockRecord, line: number, outer: LineSplit): LineSplit {
+function splitItem(item: BlockRecord, line: number, outer: LineSplit): Cut {
   if (line === item.start && item.node.attrs.checked !== null) {
     const box = TASK_BOX.exec(outer.rest);
     if (box)
@@ -181,13 +222,13 @@ export function splitLine(source: SourceMap, container: BlockRecord, line: numbe
       break;
     case "bullet_list":
     case "ordered_list":
-      split = splitList(source, container, line, outer);
+      split = { ...splitList(source, container, line, outer), base: outer.base };
       break;
     case "list_item":
-      split = splitItem(container, line, outer);
+      split = { ...splitItem(container, line, outer), base: outer.base };
       break;
     default:
-      split = { prefix: "", rest: outer.rest, col: outer.col };
+      split = { ...outer, prefix: "" };
   }
   splits.set(line, split);
   return split;
@@ -195,7 +236,7 @@ export function splitLine(source: SourceMap, container: BlockRecord, line: numbe
 
 /** Content of `line` inside `level` (all container prefixes up to it removed). */
 export function lineAt(source: SourceMap, level: BlockRecord | null, line: number): LineSplit {
-  if (!level) return { prefix: "", rest: source.lines.content(line), col: 0 };
+  if (!level) return { prefix: "", rest: source.lines.content(line), col: 0, base: 0 };
   return splitLine(source, level, line);
 }
 
@@ -275,7 +316,7 @@ function movedLine(source: SourceMap, level: BlockRecord | null, line: number): 
   let block = recordAt(level ? level.children : source.top, line);
   while (block && !block.node.isTextblock && !block.node.isAtom) {
     const split = splitLine(source, block, line);
-    text += spaced(split.prefix, inner.col, split.col);
+    text += spaced(split.prefix, inner.col, inner.col + parentColumns(block, split, inner));
     inner = split;
     block = recordAt(block.children, line);
   }
@@ -311,7 +352,6 @@ export function prefixAt(source: SourceMap, container: BlockRecord, line: number
   if (!split.prefix.endsWith("\t")) return split.prefix;
   const outer = lineAt(source, container.parent, line);
   const spaces = expandTabs(split.prefix, outer.col);
-  return outer.col + spaces.length === split.col
-    ? split.prefix
-    : spaces.slice(0, split.col - outer.col);
+  const width = parentColumns(container, split, outer);
+  return spaces.length === width ? split.prefix : spaces.slice(0, width);
 }

@@ -3,6 +3,7 @@ import type { Transform } from "prosemirror-transform";
 import { describe, expect, it } from "vitest";
 import { parseMarkdown, sameContent, toMarkdown } from "../../../src/markdown/index.ts";
 import { schema } from "../../../src/schema.ts";
+import { written } from "./fuzz/oracles.ts";
 import { find, open } from "./helpers.ts";
 
 const { paragraph, blockquote, bullet_list, list_item, hard_break, horizontal_rule } = schema.nodes;
@@ -22,9 +23,9 @@ function edit(source: string, change: (tr: Transform, doc: Node) => void) {
   return { out: write(tr.doc), edited: tr.doc };
 }
 
-/** Whether `markdown` parses back to `expected`. */
+/** Whether `markdown` parses back to `expected`, as far as markdown can hold it. */
 function readsAs(markdown: string, expected: Node): boolean {
-  return sameContent(parseMarkdown(markdown).doc, expected);
+  return sameContent(parseMarkdown(markdown).doc, written(expected));
 }
 
 /** Position of the first node `test` accepts. */
@@ -42,7 +43,7 @@ describe("edits found by fuzzing keep content and stay small", () => {
     const { out, edited } = edit("- [X] first line\n  second line\n- next\n", (tr) =>
       tr.insert(2, [paragraph.create(), horizontal_rule.create()]),
     );
-    expect(out).toBe("- [x]\n\n  ---\n  first line\n  second line\n- next\n");
+    expect(out).toBe("- [x]\n  ***\n  first line\n  second line\n- next\n");
     expect(readsAs(out, edited)).toBe(true);
   });
 

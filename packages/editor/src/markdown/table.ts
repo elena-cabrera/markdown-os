@@ -2,6 +2,7 @@ import type { Node } from "prosemirror-model";
 import { sameInline } from "./equal.ts";
 import { checkedInline } from "./leaf.ts";
 import { parseMarkdown } from "./parse.ts";
+import { expectedReading } from "./reading.ts";
 import { type BlockRecord, lineAt, type SourceMap } from "./source.ts";
 
 /** A table line taken apart: indentation, outer pipes and the raw text of each cell. */
@@ -67,7 +68,8 @@ function cellMarkdown(cell: Node, source: SourceMap): string {
       env: source.env,
     }).doc.child(0);
     const parsed = table.type.name === "table" ? table.child(0).child(0) : null;
-    return !!parsed && sameInline(parsed, cell);
+    const expected = expectedReading(cell, source.env.footnotes ?? new Set());
+    return !!parsed && !!expected && sameInline(parsed, expected);
   });
 }
 
@@ -109,6 +111,9 @@ export function rowMarkdown(
     if (before && raw !== undefined && cell.eq(before)) cells.push(raw);
     else cells.push(padLike(raw, cellMarkdown(cell, source)));
   });
+  // A row written with fewer cells than the header reads with the others empty.
+  const written = Math.max(1, original?.cells.length ?? cells.length);
+  while (cells.length > written && row.child(cells.length - 1).content.size === 0) cells.pop();
   return joinRow(shape, cells.length ? cells : [" "]);
 }
 

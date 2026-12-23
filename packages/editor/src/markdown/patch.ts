@@ -1,7 +1,21 @@
-import type { Node } from "prosemirror-model";
-import { equalIgnoringSids } from "./equal.ts";
+import { Mark, type Node } from "prosemirror-model";
 import { parseMarkdown } from "./parse.ts";
 import type { SourceMap } from "./source.ts";
+
+/** Identical except for block ids. */
+function equalIgnoringSids(a: Node, b: Node): boolean {
+  if (a.type !== b.type || !Mark.sameSet(a.marks, b.marks)) return false;
+  for (const key of Object.keys(a.attrs)) {
+    if (key !== "sid" && JSON.stringify(a.attrs[key]) !== JSON.stringify(b.attrs[key]))
+      return false;
+  }
+  if (a.isText) return a.text === b.text;
+  if (a.childCount !== b.childCount) return false;
+  for (let i = 0; i < a.childCount; i++) {
+    if (!equalIgnoringSids(a.child(i), b.child(i))) return false;
+  }
+  return true;
+}
 
 /**
  * How to turn a document into the one for a new text by replacing top-level blocks

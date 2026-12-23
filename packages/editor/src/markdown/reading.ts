@@ -1,8 +1,13 @@
 import { Fragment, type Mark, type Node } from "prosemirror-model";
-import { schema } from "../schema.ts";
-import { sameContent, unindented } from "./equal.ts";
+import { schema, writableStart } from "../schema.ts";
+import { LIST_TYPES, writableLoose, writableTight } from "./adjacency.ts";
+import { writableUrl } from "./destinations.ts";
+import { meaningfulSource, oneLine, sameContent, unindented } from "./equal.ts";
 import { writtenTags } from "./expel.ts";
+import { closedHtml } from "./html-block.ts";
 import { tagged } from "./html-tags.ts";
+import { literalSource, sourceless } from "./inline-source.ts";
+import { lineFeeds } from "./lines.ts";
 import { parseMarkdown } from "./parse.ts";
 import type { ParseEnv } from "./source.ts";
 
@@ -14,10 +19,10 @@ import type { ParseEnv } from "./source.ts";
 const DELIMITED = new Set(["em", "strong", "strike"]);
 
 /**
- * A paragraph markdown does not write: nothing but soft breaks (outside code, which writes them
- * as spaces) and spaces, tabs and line breaks typed into text with no formatting but emphasis
- * or strikethrough. Whitespace written as a character reference, or other than these, is
- * written as one, so it stays.
+ * A paragraph markdown does not write: nothing but atoms with no source, soft breaks (outside
+ * code, which writes them as spaces) and spaces, tabs and line breaks typed into text with no
+ * formatting but emphasis or strikethrough. Whitespace written as a character reference, or
+ * other than these, is written as one, so it stays.
  */
 export function blankParagraph(node: Node): boolean {
   return (
@@ -25,9 +30,13 @@ export function blankParagraph(node: Node): boolean {
     node.content.content.every((child) =>
       child.type.name === "soft_break"
         ? child.marks.every((mark) => mark.type.name !== "code")
-        : child.isText &&
-          /^[ \t\r\n]*$/.test(child.text as string) &&
-          child.marks.every((mark) => DELIMITED.has(mark.type.name)),
+        : sourceless(child) ||
+          (child.isText &&
+            /^[ \t\r\n]*$/.test(child.text as string) &&
+            literalSource(child) === null &&
+            child.marks.every(
+              (mark) => DELIMITED.has(mark.type.name) || mark.type.name === "literal",
+            )),
     )
   );
 }
@@ -47,10 +56,22 @@ function continued(source: string): string {
     .join("\n");
 }
 
-/** Ways to write raw HTML or a definition, the canonical one first. */
+/** A footnote with the lines that went on lazily indented as its own: they go on anywhere. */
+function lazyIndented(source: string): string {
+  return source
+    .split("\n")
+    .map((line, i) => (i === 0 || line === "" || /^ {4}/.test(line) ? line : `    ${line}`))
+    .join("\n");
+}
+
+/** Ways to write raw HTML (closed, see `closedHtml`) or a definition, the canonical one first. */
 export function rawForms(node: Node): string[] {
-  if (node.type.name === "html_block") return [unindented(node.attrs.html), node.attrs.html];
-  return [continued(node.attrs.source), node.attrs.source];
+  const html = lineFeeds(node.attrs.html ?? "");
+  const source = lineFeeds(node.attrs.source ?? "");
+  if (node.type.name === "html_block")
+    return [closedHtml(meaningfulSource(node)), closedHtml(html)];
+  if (node.attrs.kind === "footnote") return [source, lazyIndented(source)];
+  return [continued(source), source];
 }
 
 /** Raw HTML or a definition as a paragraph of its source text. */
@@ -73,19 +94,6 @@ function readsAsRaw(node: Node): boolean {
   });
 }
 
-/**
- * Whether a block ends where its text does. Raw HTML opened by a comment, `<script>`, `<?` or
- * the like goes on to its closing mark, through blank lines and any block after it.
- */
-function endsItself(node: Node): boolean {
-  if (node.type.name !== "html_block") return true;
-  const { doc } = parseMarkdown(`${unindented(node.attrs.html)}\n\nx`, {
-    records: false,
-    opensFile: false,
-  });
-  return doc.childCount === 2 && doc.child(1).textContent === "x";
-}
-
 /** Labels of the footnotes `doc` defines. */
 export function footnoteLabels(doc: Node): Set<string> {
   const labels = new Set<string>();
@@ -97,28 +105,47 @@ export function footnoteLabels(doc: Node): Set<string> {
   return labels;
 }
 
-/** Whether inline HTML, written after text, reads as raw HTML and not as text (`<!--` alone). */
-function readsAsTag(html: string): boolean {
-  const { doc } = parseMarkdown(`a${html}`, { records: false, opensFile: false });
+/**
+ * Whether inline HTML, written after text, reads as raw HTML and not as text (`<!--` alone). It
+ * is tried on one line, as it can always be written (see `oneLine`): a line of it could open a
+ * block.
+ */
+export function readsAsTag(html: string): boolean {
+  const written = oneLine(html);
+  const { doc } = parseMarkdown(`a${written}`, { records: false, opensFile: false });
   const raw = doc.firstChild?.maybeChild(1);
   return (
-    doc.firstChild?.childCount === 2 && raw?.type.name === "html_inline" && raw.attrs.html === html
+    doc.firstChild?.childCount === 2 &&
+    raw?.type.name === "html_inline" &&
+    raw.attrs.html === written
   );
+}
+
+/** An inline node with the URLs of its image and links as markdown holds them. */
+function heldDestinations(node: Node): Node {
+  const marks = node.marks.map((mark) =>
+    mark.type.name === "link" && writableUrl(mark.attrs.href) !== mark.attrs.href
+      ? mark.type.create({ ...mark.attrs, href: writableUrl(mark.attrs.href) })
+      : mark,
+  );
+  const marked = marks.some((mark, i) => mark !== node.marks[i]) ? node.mark(marks) : node;
+  if (node.type.name !== "image") return marked;
+  const src = writableUrl(node.attrs.src);
+  if (src === node.attrs.src) return marked;
+  return node.type.create({ ...node.attrs, src }, null, marked.marks);
 }
 
 /**
  * Inline content as markdown can write it: a footnote reference whose definition is gone is the
  * text it was written as, as is inline HTML that is not a tag; inline math or HTML with no
- * source is not written (it shows nothing, and `$$` is no math).
+ * source is not written (it shows nothing, and `$$` is no math); URLs have no line breaks (see
+ * `destinations.ts`).
  */
 function writtenInline(block: Node, notes: ReadonlySet<string>): Node {
   const children: Node[] = [];
   let lost = false;
   block.forEach((child) => {
-    const name = child.type.name;
-    const source =
-      name === "math_inline" ? child.attrs.tex : name === "html_inline" ? child.attrs.html : null;
-    if (source === "") {
+    if (sourceless(child)) {
       lost = true;
       return;
     }
@@ -131,7 +158,8 @@ function writtenInline(block: Node, notes: ReadonlySet<string>): Node {
       ? schema.text(`[^${child.attrs.label}]`, marks)
       : text
         ? schema.text(child.attrs.html, marks)
-        : child;
+        : heldDestinations(child);
+    lost ||= node !== child;
     const last = children[children.length - 1];
     if (last?.isText && node.isText && node.sameMarkup(last))
       children[children.length - 1] = schema.text(`${last.text}${node.text}`, node.marks);
@@ -143,10 +171,11 @@ function writtenInline(block: Node, notes: ReadonlySet<string>): Node {
 /**
  * `node` as markdown can hold it: blank paragraphs are not written, except the first one of a
  * list item, which is the item's line. That line can only be blank before another paragraph
- * when a task box is on it. A cell is aligned as its column is. Raw HTML or a definition that
- * would not read as itself, or raw HTML that would run on into the block after it, is a
- * paragraph of its text. `notes` are the footnote labels of the
- * whole document.
+ * when a task box is on it. A list is tight unless a blank line must part two of its blocks, and
+ * loose only when it has two (see `writableTight`), and starts at a number markdown can write
+ * (see `writableStart`). A table's first row is its header (see
+ * `columnAligned`). Raw HTML or a definition that would not read as itself is a paragraph of its
+ * text. `notes` are the footnote labels of the whole document.
  */
 export function written(node: Node, notes: ReadonlySet<string>): Node {
   if (node.isTextblock) return writtenInline(node, notes);
@@ -155,33 +184,40 @@ export function written(node: Node, notes: ReadonlySet<string>): Node {
   if (node.type.name === "table") return columnAligned(node, notes);
   const name = node.type.name;
   const children: Node[] = [];
-  const kept = node.content.content.filter((child) => !writesNothing(child));
-  kept.forEach((child, i) => {
-    const runsOn = i < kept.length - 1 && !endsItself(child);
-    children.push(runsOn ? sourceParagraph(child) : written(child, notes));
-  });
+  for (const child of node.content.content) {
+    if (!writesNothing(child)) children.push(written(child, notes));
+  }
   // The item's line is a blank paragraph when what follows it is not one, or a task box is on it.
   const blankLine = node.attrs.checked != null && writesNothing(node.firstChild as Node);
   if (name === "list_item" && (blankLine || children[0]?.type.name !== "paragraph"))
     children.unshift(schema.nodes.paragraph.create());
   if (!children.length && (name === "blockquote" || name === "doc"))
     children.push(schema.nodes.paragraph.create());
+  if (LIST_TYPES.has(name)) {
+    const tight = node.attrs.tight ? writableTight(children) : !writableLoose(children);
+    const start = name === "ordered_list" ? { start: writableStart(node.attrs.start) } : {};
+    return node.type.create({ ...node.attrs, tight, ...start }, children);
+  }
   return node.copy(Fragment.from(children));
 }
 
-/** A table whose cells take the alignment of their column: the header row's, all markdown holds. */
+/**
+ * A table as markdown holds it: the cells of its first row are header cells and the others are
+ * not, and each takes the alignment of its column, the header row's.
+ */
 function columnAligned(table: Node, notes: ReadonlySet<string>): Node {
   const header = table.firstChild;
   const rows: Node[] = [];
-  table.forEach((row) => {
+  table.forEach((row, _offset, index) => {
     const cells: Node[] = [];
+    const type = index === 0 ? schema.nodes.table_header : schema.nodes.table_cell;
     row.forEach((cell, _offset, i) => {
       const align = header?.maybeChild(i)?.attrs.align ?? null;
       const content = writtenInline(cell, notes);
       cells.push(
-        align === cell.attrs.align
+        align === cell.attrs.align && type === cell.type
           ? content
-          : cell.type.create({ ...cell.attrs, align }, content.content),
+          : type.create({ ...cell.attrs, align }, content.content),
       );
     });
     rows.push(row.copy(Fragment.from(cells)));
@@ -235,11 +271,12 @@ export function readsAsExpected(read: Node, expected: Node): boolean {
 }
 
 /**
- * Top-level blocks `markdown` reads as (not opening a file), with the document's definitions;
- * a text with nothing written in it reads as no block.
+ * Top-level blocks `markdown` reads as, with the document's definitions: as the start of a
+ * file when `opensFile` (where a byte order mark or a frontmatter takes lines), else as text
+ * inside one. A text with nothing written in it reads as no block.
  */
-export function readBlocks(markdown: string, env: ParseEnv): Node[] {
-  const { doc } = parseMarkdown(markdown, { records: false, env, opensFile: false });
+export function readBlocks(markdown: string, env: ParseEnv, opensFile = false): Node[] {
+  const { doc } = parseMarkdown(markdown, { records: false, env, opensFile });
   const blocks: Node[] = [];
   doc.forEach((child) => {
     blocks.push(child);

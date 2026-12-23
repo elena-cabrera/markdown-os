@@ -1,9 +1,11 @@
 import type { Node } from "prosemirror-model";
-import { sameContent, writableTex } from "./equal.ts";
+import { writableTex } from "./equal.ts";
 import type { EscapeLevel } from "./escape.ts";
 import { fencedCode, openingFence } from "./fence.ts";
 import { type InlineContext, inlineMarkdown } from "./inline-serialize.ts";
+import { lineFeeds } from "./lines.ts";
 import { parseMarkdown } from "./parse.ts";
+import { expectedReading, readsAsExpected } from "./reading.ts";
 import { type BlockRecord, lineAt, type SourceMap } from "./source.ts";
 
 const LEVELS: EscapeLevel[] = [0, 1, 2];
@@ -26,10 +28,11 @@ export function checkedInline(
   return text;
 }
 
-/** Whether `markdown` parses as exactly one block equal to `node`. */
+/** Whether `markdown` parses as exactly one block, the one `node` reads as (see `reading.ts`). */
 function parsesAs(markdown: string, node: Node, source: SourceMap): boolean {
+  const expected = expectedReading(node, source.env.footnotes ?? new Set());
   const { doc } = parseMarkdown(markdown, { records: false, env: source.env });
-  return doc.childCount === 1 && sameContent(doc.child(0), node);
+  return !!expected && doc.childCount === 1 && readsAsExpected(doc.child(0), expected);
 }
 
 function paragraph(node: Node, source: SourceMap): string {
@@ -46,17 +49,23 @@ interface HeadingStyle {
 function headingStyle(record: BlockRecord | null, node: Node, source: SourceMap): HeadingStyle {
   const style: HeadingStyle = { spacing: " ", closing: "", underline: null };
   const original = record?.node;
-  if (!record || original?.type !== node.type || original.attrs.level !== node.attrs.level)
-    return style;
+  if (!record || original?.type !== node.type) return style;
+  const level = original.attrs.level as number;
   if (original.attrs.style === "setext") {
-    style.underline = lineAt(source, record.parent, record.end - 1).rest.trim();
+    if (level === node.attrs.level)
+      style.underline = lineAt(source, record.parent, record.end - 1).rest.trim();
     return style;
   }
   const line = lineAt(source, record.parent, record.start).rest;
-  const found = /^ {0,3}#{1,6}([ \t]+)(?:.*?)([ \t]+#+[ \t]*)?$/.exec(line);
+  const found =
+    /^ {0,3}#{1,6}([ \t]+)(?:.*?)([ \t]+)(#+)[ \t]*$/.exec(line) ??
+    /^ {0,3}#{1,6}([ \t]+)/.exec(line);
   if (found) {
     style.spacing = found[1] as string;
-    style.closing = (found[2] ?? "").trimEnd();
+    // Closing hashes as many as the level's take the new level's number.
+    const hashes = found[3] ?? "";
+    const closing = hashes.length === level ? "#".repeat(node.attrs.level) : hashes;
+    style.closing = hashes ? `${found[2]}${closing}` : "";
   }
   return style;
 }
@@ -133,7 +142,7 @@ function codeBlock(
   source: SourceMap,
   indentedJoins: boolean,
 ): string {
-  const text = node.textContent;
+  const text = lineFeeds(node.textContent);
   const { fence, info } = node.attrs as { fence: string | null; info: string };
   if (fence === null && info === "" && !indentedJoins && indentable(text)) {
     return text
@@ -172,7 +181,7 @@ export function leafMarkdown(
       return codeBlock(node, record, source, options.indentedJoins);
     case "mermaid":
       return fenced(
-        node.attrs.code,
+        lineFeeds(node.attrs.code),
         node.attrs.info || "mermaid",
         node.attrs.fence || "```",
         record,
@@ -184,9 +193,9 @@ export function leafMarkdown(
     case "horizontal_rule":
       return node.attrs.markup || "---";
     case "html_block":
-      return node.attrs.html;
+      return lineFeeds(node.attrs.html);
     case "source_block":
-      return node.attrs.source;
+      return lineFeeds(node.attrs.source);
     default:
       return "";
   }

@@ -1,10 +1,11 @@
 /** What must hold after any edit, checked separately so a failure says which promise broke. */
 import type { Node } from "prosemirror-model";
 import type { Transform } from "prosemirror-transform";
-import { writableTex } from "../../../../src/markdown/equal.ts";
+import { oneLineTex, writableTex } from "../../../../src/markdown/equal.ts";
 import { writtenBreaks } from "../../../../src/markdown/expel.ts";
 import { tagged } from "../../../../src/markdown/html-tags.ts";
 import { parseMarkdown, type SourceMap, sameContent } from "../../../../src/markdown/index.ts";
+import { changedLabels, definitions } from "../../../../src/markdown/labels.ts";
 import { stripFinalEol } from "../../../../src/markdown/lines.ts";
 import {
   footnoteLabels,
@@ -18,6 +19,11 @@ export function written(doc: Node): Node {
   return writtenBlock(doc, footnoteLabels(doc));
 }
 
+/** What a browser shows of raw HTML: its text, without tags and comments. */
+function htmlText(html: string): string {
+  return html.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/<[^>]*>/g, "");
+}
+
 /** What a reader sees of an inline node: its text, or the text an atom shows. */
 function visible(node: Node): string {
   if (node.isText) return node.text as string;
@@ -25,9 +31,9 @@ function visible(node: Node): string {
     case "image":
       return node.attrs.alt;
     case "math_inline":
-      return node.attrs.tex;
+      return oneLineTex(node.attrs.tex);
     case "html_inline":
-      return node.attrs.html;
+      return htmlText(node.attrs.html);
     case "footnote_ref":
       return `[^${node.attrs.label}]`;
     default:
@@ -43,7 +49,7 @@ function blockText(node: Node): string {
     case "mermaid":
       return node.attrs.code;
     case "html_block":
-      return node.attrs.html;
+      return htmlText(node.attrs.html);
     case "source_block":
       return node.attrs.source;
     case "horizontal_rule":
@@ -53,14 +59,17 @@ function blockText(node: Node): string {
   }
 }
 
-/** Breaks markdown does not write only take whitespace out, and with it a cut between two tags. */
+/**
+ * Breaks markdown does not write only take whitespace out, and with it a cut between two tags.
+ * Tags show nothing.
+ */
 function inlineText(node: Node): string {
   const children: Node[] = [];
   node.forEach((child) => {
     children.push(child);
   });
   return tagged(writtenBreaks(children))
-    .map((piece) => (typeof piece === "string" ? piece : visible(piece)))
+    .map((piece) => (typeof piece === "string" ? "" : visible(piece)))
     .join("");
 }
 
@@ -91,14 +100,33 @@ export function checkWrite(doc: Node, out: string): "text" | "content" | null {
   return sameContent(rawTags(reread), rawTags(expected)) ? null : "content";
 }
 
-/** Link and footnote definitions, which text anywhere can depend on. */
-function definitions(doc: Node): string {
-  const found: string[] = [];
-  doc.descendants((node) => {
-    if (node.type.name === "source_block") found.push(node.attrs.source);
-    return !node.isTextblock;
+/** Labels defined differently before and after an edit, upper case, footnotes without `^`. */
+function changedDefinitions(before: Node, after: Node): string[] {
+  const labels = changedLabels(definitions(before).env, definitions(after).env);
+  return [...labels].map((label) => label.replace(/^\^/, "").toUpperCase());
+}
+
+/**
+ * Whether a block may mean something else once `labels` are defined differently: it holds one
+ * of them in brackets, or a reference link, image or footnote reference to one.
+ */
+function refersTo(block: Node, labels: readonly string[]): boolean {
+  if (!labels.length) return false;
+  const text = block.textContent.replace(/\s+/g, " ").toUpperCase();
+  if (labels.some((label) => text.includes(`[${label}]`) || text.includes(`[^${label}]`)))
+    return true;
+  const named = (value: unknown) =>
+    typeof value === "string" && labels.includes(value.replace(/\s+/g, " ").trim().toUpperCase());
+  let found = false;
+  block.descendants((node) => {
+    const link = node.marks.find((mark) => mark.attrs.kind === "ref");
+    found ||=
+      named(node.attrs.label) ||
+      (node.attrs.kind === "ref" && (named(node.attrs.ref) || named(node.attrs.alt))) ||
+      (!!link && (named(link.attrs.ref) || named(node.text)));
+    return !found;
   });
-  return found.sort().join("\n");
+  return found;
 }
 
 /**
@@ -125,21 +153,21 @@ function writing(doc: Node, i: number, step: number): number {
 
 /**
  * Top-level blocks the edit did not touch, before the first and after the last it did, keep
- * their bytes. A block copied elsewhere does not count: either copy may keep the bytes. Nor do
- * any when definitions changed: a block using one must be written again. Two exceptions, where
- * the bytes kept would read differently next to the edit:
+ * their bytes. A block copied elsewhere does not count: either copy may keep the bytes. Nor
+ * does a block that refers to a definition the edit changed, which must be written again. Two
+ * exceptions, where the bytes kept would read differently next to the edit:
  *  - the nearest block on each side of the edit may be written again (in canonical form), and
  *    so may the block after it when it would join that one (see `wouldJoin`);
  *  - a rule opening the file may be written `***`, where `---` would open a frontmatter.
  */
 export function keepsUntouched(before: Node, after: Node, source: SourceMap, out: string): boolean {
-  if (definitions(before) !== definitions(after)) return true;
+  const labels = changedDefinitions(before, after);
   const { lines } = source;
   const copies = new Map<Node, number>();
   after.forEach((child) => {
     copies.set(child, (copies.get(child) ?? 0) + 1);
   });
-  const same = (a: Node, b: Node) => a === b && copies.get(b) === 1;
+  const same = (a: Node, b: Node) => a === b && copies.get(b) === 1 && !refersTo(b, labels);
   let head = 0;
   while (
     head < before.childCount &&
@@ -228,6 +256,8 @@ export function difference(doc: Node, out: string): string {
     let i = 0;
     while (i < want.childCount && i < got.childCount && sameContent(want.child(i), got.child(i)))
       i++;
+    // Every child reads right: the block itself differs (a list's tightness).
+    if (i === want.childCount && i === got.childCount) break;
     if (i >= want.childCount || i >= got.childCount || want.childCount !== got.childCount) {
       const pick = (node: Node) => (i < node.childCount ? node.child(i) : null);
       return `want ${describe(pick(want))}\ngot  ${describe(pick(got))}`;

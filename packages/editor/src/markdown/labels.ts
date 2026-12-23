@@ -13,10 +13,34 @@ export function definitions(doc: Node): { env: ParseEnv; key: string } {
     });
   };
   collect(doc);
-  const env: ParseEnv = {};
   const key = sources.join("\n\n");
+  // Saves in a row mostly find the definitions they found last time.
+  if (last?.key === key) return last;
+  const env: ParseEnv = {};
   if (sources.length) md.parse(key, env);
-  return { env, key };
+  env.labels = definedLabels(sources, env);
+  last = { env, key };
+  return last;
+}
+
+let last: { env: ParseEnv; key: string } | null = null;
+
+const LABEL = /^[ \t]*\[((?:\\.|[^\\[\]^])(?:\\.|[^\\[\]])*)\]:/;
+
+/** For each destination and title only one link label stands for, that label as written. */
+function definedLabels(sources: readonly string[], env: ParseEnv): Map<string, string> {
+  const labels = new Map<string, string>();
+  const shared = new Set<string>();
+  for (const source of sources) {
+    const label = LABEL.exec(source)?.[1];
+    const target = label && env.references?.[md.utils.normalizeReference(label)];
+    if (!label || !target) continue;
+    const key = `${target.href}\n${target.title ?? ""}`;
+    if (labels.has(key) && labels.get(key) !== label) shared.add(key);
+    else labels.set(key, label);
+  }
+  for (const key of shared) labels.delete(key);
+  return labels;
 }
 
 /** Reference and footnote labels defined differently (or only) in one of two environments. */
@@ -48,13 +72,15 @@ export function usesLabel(node: Node, labels: Set<string>): boolean {
     const link = inline.marks.find((mark) => mark.attrs.kind === "ref");
     return !!link && labels.has(normalize(link.attrs.ref || inline.textContent));
   };
-  const textblock = (block: Node): boolean => {
-    const text = normalize(block.textContent);
-    return (
-      [...labels].some((label) => text.includes(label.replace(/^\^/, ""))) ||
-      block.content.content.some(refers)
-    );
+  // A link label is the text between brackets, with no bracket inside it.
+  const bracketed = (text: string): boolean => {
+    for (const [, inside] of text.matchAll(/\[([^[\]]*)\]/g)) {
+      if (labels.has(inside as string) || labels.has(normalize(inside as string))) return true;
+    }
+    return false;
   };
+  const textblock = (block: Node): boolean =>
+    bracketed(block.textContent) || block.content.content.some(refers);
   if (node.isTextblock) return textblock(node);
   let found = false;
   node.descendants((child) => {

@@ -7,6 +7,8 @@
  *  - patch: a file changed on disk, applied as a patch, then edited.
  */
 import type { Node } from "prosemirror-model";
+import { EditorState } from "prosemirror-state";
+import { fixTables } from "prosemirror-tables";
 import { Transform } from "prosemirror-transform";
 import {
   parseMarkdown,
@@ -43,26 +45,23 @@ export interface Failure {
   where?: string;
 }
 
-/** Tables the editor can produce: rectangular, header cells exactly in the first row. */
-function wellFormed(doc: Node): boolean {
+/** A document the schema accepts: edits that break it are not ones the editor can make. */
+function valid(doc: Node): boolean {
   try {
     doc.check();
+    return true;
   } catch {
     return false;
   }
-  let ok = true;
-  doc.descendants((node) => {
-    if (node.type.name !== "table") return ok;
-    const width = node.child(0).childCount;
-    node.forEach((row, _offset, i) => {
-      if (row.childCount !== width || width === 0) ok = false;
-      row.forEach((cell) => {
-        if ((cell.type.name === "table_header") !== (i === 0)) ok = false;
-      });
-    });
-    return false;
-  });
-  return ok;
+}
+
+/**
+ * Pads every table to a rectangle, as the editor's table plugin does after each transaction
+ * (`fixTables`): splitting or joining tables leaves rows of other widths.
+ */
+function padTables(tr: Transform): void {
+  const fixed = fixTables(EditorState.create({ doc: tr.doc }));
+  if (fixed) for (const step of fixed.steps) tr.step(step);
 }
 
 class Session {
@@ -91,7 +90,8 @@ class Session {
     for (let i = 0; i < edits; i++) {
       const op = randomEdit(this.rng, tr);
       if (!op) continue;
-      if (!wellFormed(tr.doc)) return;
+      if (!valid(tr.doc)) return;
+      padTables(tr);
       ops.push(op);
       const out = serializeMarkdown(tr.doc, source);
       const broken = checkWrite(tr.doc, out);

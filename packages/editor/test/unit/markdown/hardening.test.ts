@@ -50,7 +50,7 @@ describe("tabs", () => {
   it("a footnote definition reads the same whether its indentation is tabs or spaces", () => {
     const tabs = ">>\t[^n1]: The footnote\n>>\t    continued\n";
     const spaces = ">>  [^n1]: The footnote\n>>      continued\n";
-    expect(sources(tabs)).toEqual(["[^n1]: The footnote\n    continued"]);
+    expect(sources(tabs)).toEqual(["[^n1]: The footnote\n     continued"]);
     expect(sources(spaces)).toEqual(sources(tabs));
     const { doc, source } = parseMarkdown(`- x\n\n\t${tabs.slice(3)}`);
     expect(serializeMarkdown(doc, source)).toBe(`- x\n\n\t${tabs.slice(3)}`);
@@ -361,16 +361,16 @@ describe("what the ladder could not write", () => {
     expect(writesBack(written)).toBe(true);
   });
 
-  it("a comment left open is text when a block follows it", () => {
+  it("a comment left open is closed when a block follows it", () => {
     const open = schema.nodes.html_block.create({ html: "<!-- c ->" });
     expect(writesBack(doc(open, para(schema.text("x"))))).toBe(true);
   });
 
-  it("the author's lines next to a block that has to be text stay", () => {
-    const { out, edited } = edit("Title\n---\n<!-- c ->\n", (tr, doc) =>
+  it("a comment left open stays hidden, its lines kept, when a block follows it", () => {
+    const { out, edited } = edit("Title\n---\n<!-- c ->\n\nnotes\n", (tr, doc) =>
       tr.insert(doc.content.size, para(schema.text("x"))),
     );
-    expect(out).toBe("Title\n---\n\n\\<\\!-- c ->\n\nx\n");
+    expect(out).toBe("Title\n---\n<!-- c ->\n\nnotes\n-->\n\nx\n");
     expect(checkWrite(edited, out)).toBeNull();
   });
 

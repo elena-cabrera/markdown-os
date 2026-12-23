@@ -1,4 +1,5 @@
 import { type Attrs, type NodeSpec, Schema } from "prosemirror-model";
+import { writableAlt, writableUrl } from "./markdown/destinations.ts";
 
 /**
  * Document model for one markdown file.
@@ -11,6 +12,11 @@ import { type Attrs, type NodeSpec, Schema } from "prosemirror-model";
  * syntax so that an edited block is written back in the same style.
  */
 const sid = { default: null as number | null };
+
+/** The number markdown can open an ordered list with nearest to `start`: 0 to 999999999. */
+export function writableStart(start: number): number {
+  return Number.isFinite(start) ? Math.min(Math.max(Math.trunc(start), 0), 999_999_999) : 1;
+}
 
 export type AlertKind = "note" | "tip" | "important" | "warning" | "caution";
 export type CellAlign = "left" | "center" | "right" | null;
@@ -100,7 +106,9 @@ export const schema = new Schema({
       parseDOM: [
         {
           tag: "ol",
-          getAttrs: (dom) => ({ start: Number((dom as HTMLElement).getAttribute("start") ?? 1) }),
+          getAttrs: (dom) => ({
+            start: writableStart(Number((dom as HTMLElement).getAttribute("start") ?? 1)),
+          }),
         },
       ],
       toDOM: (node) => [
@@ -276,6 +284,8 @@ export const schema = new Schema({
         kind: { default: "inline" as "inline" | "ref" },
         /** Reference label for `![alt][label]`, `""` for `![alt][]`, null otherwise. */
         ref: { default: null as string | null },
+        /** For `inline`, the `(src "title")` part as written; see the link mark. */
+        markup: { default: null as string | null },
       },
       toDOM: (node) => {
         const { src, alt, title, width, height } = node.attrs;
@@ -290,8 +300,8 @@ export const schema = new Schema({
           getAttrs: (dom) => {
             const img = dom as HTMLElement;
             return {
-              src: img.getAttribute("src"),
-              alt: img.getAttribute("alt") ?? "",
+              src: writableUrl(img.getAttribute("src") ?? ""),
+              alt: writableAlt(img.getAttribute("alt") ?? ""),
               title: img.getAttribute("title"),
               width: img.getAttribute("width"),
               height: img.getAttribute("height"),
@@ -351,6 +361,8 @@ export const schema = new Schema({
     /**
      * kind: `inline` [t](u), `ref` [t][label], `autolink` <u>, `bare` a linkified URL.
      * For `ref`, `ref` is the label of `[t][label]`, `""` for `[t][]` and null for `[t]`.
+     * For `inline`, `markup` is the `(u "title")` part as written, kept while it still says
+     * `href` and `title`.
      */
     link: {
       attrs: {
@@ -358,13 +370,14 @@ export const schema = new Schema({
         title: { default: null as string | null },
         kind: { default: "inline" as "inline" | "ref" | "autolink" | "bare" },
         ref: { default: null as string | null },
+        markup: { default: null as string | null },
       },
       inclusive: false,
       parseDOM: [
         {
           tag: "a[href]",
           getAttrs: (dom) => ({
-            href: (dom as HTMLElement).getAttribute("href"),
+            href: writableUrl((dom as HTMLElement).getAttribute("href") ?? ""),
             title: (dom as HTMLElement).getAttribute("title"),
           }),
         },

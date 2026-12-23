@@ -18,11 +18,15 @@ const BR_TAG = /^<br\s*\/?>$/i;
 const IMG_TAG = /^<img\b/i;
 const HTML_ATTR = /\s([A-Za-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 
-/** `kind` and `ref` of a link or image, from the source captured while parsing. */
-export function referenceAttrs(token: Token): { kind: "inline" | "ref"; ref: string | null } {
+/** `kind`, `ref` and `markup` of a link or image, from the source captured while parsing. */
+export function referenceAttrs(token: Token): {
+  kind: "inline" | "ref";
+  ref: string | null;
+  markup: string | null;
+} {
   const tail = (token.meta?.source as LinkSource | undefined)?.tail ?? "(";
-  if (tail.startsWith("(")) return { kind: "inline", ref: null };
-  return { kind: "ref", ref: tail === "" ? null : tail.slice(1, -1) };
+  if (tail.startsWith("(")) return { kind: "inline", ref: null, markup: tail };
+  return { kind: "ref", ref: tail === "" ? null : tail.slice(1, -1), markup: null };
 }
 
 function linkAttrs(token: Token): Attrs {

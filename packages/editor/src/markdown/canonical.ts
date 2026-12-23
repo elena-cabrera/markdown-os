@@ -1,25 +1,37 @@
 import { Fragment, type Node } from "prosemirror-model";
-import { schema } from "../schema.ts";
+import { schema, writableStart } from "../schema.ts";
+import {
+  canFollow,
+  closesWithQuoteLine,
+  oneLineMath,
+  quoteClosing,
+  takesMathLines,
+} from "./adjacency.ts";
 import { writableTex } from "./equal.ts";
 import { fencedCode } from "./fence.ts";
 import { type InlineContext, inlineMarkdown } from "./inline-serialize.ts";
+import { lineFeeds } from "./lines.ts";
 import { plainInline, withoutMarks } from "./plain.ts";
-import { expectedReading, rawForms, readsAs } from "./reading.ts";
+import { expectedReading, rawForms, readsAs, writesNothing } from "./reading.ts";
 import type { ParseEnv } from "./source.ts";
 
 /**
  * Markdown for a block in one fixed style that does not depend on where the block was or what
- * surrounds it: every block apart from its siblings by a blank line, every line of a container
- * prefixed, code fenced, text escaped as far as it goes. Each leaf takes the first of these
- * that reads back as it, alone:
+ * surrounds it: every block apart from its siblings by a blank line, but in a list markdown can
+ * write tight (see `writableTight`), every line of a container prefixed, code fenced, text
+ * escaped as far as it goes. Each leaf takes the first of these that reads back as it, alone:
  *  1. its text and marks;
- *  2. without emphasis and strikethrough;
- *  3. without links either;
- *  4. plain text (`plain.ts`): no marks, atoms and HTML tags as the text they show, raw HTML
- *     and definitions as paragraph text. Only text a reader sees is left, and escaping writes
- *     any text.
- * With `plain` set every leaf takes step 4: that output is right by construction, which the
- * tests check over the corpus.
+ *  2. without one kind of them: strikethrough, emphasis, strong emphasis or links;
+ *  3. without emphasis and strikethrough, then without links either;
+ *  4. plain text (`plain.ts`): no marks; images and HTML tags kept, math as its TeX, footnote
+ *     references as `[^label]` and inline HTML that is no tag as its source, all as text.
+ *     Escaping writes any text; a tag, or an image with its URL as markdown holds it
+ *     (`destinations.ts`), reads as itself.
+ * Raw HTML and definitions are written as their source when it reads as them alone, else as
+ * paragraph text.
+ * With `plain` set every other leaf takes step 4. That each leaf reads as itself does not make
+ * the block do: how its blocks sit together rests on the rules of `adjacency.ts`, and the
+ * tests check them over the corpus and the fuzz suite.
  */
 export interface CanonicalOptions {
   env: ParseEnv;
@@ -33,11 +45,22 @@ export interface Canonical {
   node: Node;
 }
 
+/** A list item, written once the list knows whether it is tight (blocks apart by `sep`). */
+interface ItemParts {
+  markdown: (sep: string) => string;
+  node: Node;
+}
+
 const BULLETS = ["-", "*", "+"];
 const DELIMS = [".", ")"];
 const DELIMITER: Record<string, string> = { left: ":---", center: ":---:", right: "---:" };
 const EMPHASIS = ["em", "strong", "strike"];
-const MARK_STEPS: readonly (readonly string[])[] = [[], EMPHASIS, [...EMPHASIS, "link"]];
+const MARK_STEPS: readonly (readonly string[])[] = [
+  [],
+  ...[...EMPHASIS, "link"].map((name) => [name]),
+  EMPHASIS,
+  [...EMPHASIS, "link"],
+];
 
 /**
  * The marker for a list beside lists written with `avoid` (which it would merge with), the one
@@ -54,6 +77,25 @@ export function freeMarker(list: Node, avoid: readonly (string | null)[]): strin
 
 function mermaidInfo(info: string): string {
   return /^\s*mermaid(?:\s|$)/.test(info) ? info : "mermaid";
+}
+
+/**
+ * Blocks of an item apart by `sep`. With no blank line between them, a quote a block ends in is
+ * closed by a bare `>` line when the next block would go on in it (see `closesWithQuoteLine`).
+ */
+function joined(blocks: readonly Canonical[], sep: string): string {
+  let out = "";
+  blocks.forEach((block, i) => {
+    const prev = blocks[i - 1];
+    if (prev) {
+      const open =
+        sep === "\n" && closesWithQuoteLine(prev.node) && !canFollow(prev.node, block.node);
+      const closing = open ? quoteClosing(prev.markdown as string) : null;
+      out += closing === null ? sep : `\n${closing}\n`;
+    }
+    out += block.markdown;
+  });
+  return out;
 }
 
 class Writer {
@@ -108,13 +150,11 @@ class Writer {
 
   /**
    * Raw HTML or a definition: the first way to write its source that reads as it alone, else
-   * its text.
+   * its text. Plain text keeps it too, as it shows nothing that could be lost.
    */
   private raw(node: Node): Canonical {
-    if (!this.options.plain) {
-      const markdown = rawForms(node).find((form) => this.readsAlone(form, node));
-      if (markdown !== undefined) return { markdown, node };
-    }
+    const markdown = rawForms(node).find((form) => this.readsAlone(form, node));
+    if (markdown !== undefined) return { markdown, node };
     const plain = plainInline(node);
     return { markdown: this.inline(plain, "block"), node: plain };
   }
@@ -168,50 +208,70 @@ class Writer {
   }
 
   private list(node: Node, marker: string): Canonical {
-    const head = node.type.name === "ordered_list" ? `${node.attrs.start}${marker}` : marker;
-    const items: Canonical[] = [];
-    node.forEach((item) => {
-      items.push(this.item(item, head));
+    const ordered = node.type.name === "ordered_list";
+    const start = writableStart(node.attrs.start);
+    const items: ItemParts[] = [];
+    node.forEach((item, _offset, index) => {
+      items.push(this.item(item, ordered ? `${writableStart(start + index)}${marker}` : marker));
     });
-    return {
-      markdown: items.map((item) => item.markdown).join("\n\n"),
-      node: this.rebuilt(node, items),
-    };
+    const written = this.rebuilt(node, items);
+    // Tight when markdown can hold it so (see `writableTight`), blocks apart by a blank line if not.
+    const sep = expectedReading(written, this.options.notes)?.attrs.tight ? "\n" : "\n\n";
+    return { markdown: items.map((item) => item.markdown(sep)).join(sep), node: written };
   }
 
-  private item(node: Node, marker: string): Canonical {
+  private item(node: Node, marker: string): ItemParts {
     const checked = node.attrs.checked as boolean | null;
     const box = checked === null ? "" : checked ? "[x]" : "[ ]";
     const first = this.block(node.firstChild as Node, null);
     const line = [box, first.markdown ?? ""].filter(Boolean).join(" ");
-    const rest = this.children(node, 1);
-    const body = rest.flatMap((child) => (child.markdown === null ? [] : [child.markdown]));
-    const blocks = body.join("\n\n");
-    // An item can open with one blank line only: its next block comes right under the marker.
-    const text = line ? (blocks ? `${line}\n\n${blocks}` : line) : blocks ? `\n${blocks}` : "";
+    const rest = this.children(node, 1, line ? null : marker);
+    const body = rest.filter((child) => child.markdown !== null);
     const indent = " ".repeat(marker.length + 1);
-    const markdown = text
-      .split("\n")
-      .map((part, i) => (i === 0 ? (part ? `${marker} ${part}` : marker) : part && indent + part))
-      .join("\n");
+    // An item that opens blank writes its next block on the marker line, so that it can end a
+    // paragraph above (see `startsWithText`), unless that is a rule (`- ***` is one rule).
+    const next = body[0]?.node;
+    const onLine = !line && !!next && next.type.name !== "horizontal_rule";
+    const markdown = (sep: string) => {
+      const blocks = joined(body, sep);
+      const text = line
+        ? blocks
+          ? `${line}${sep}${blocks}`
+          : line
+        : onLine || !blocks
+          ? blocks
+          : `\n${blocks}`;
+      return text
+        .split("\n")
+        .map((part, i) => (i === 0 ? (part ? `${marker} ${part}` : marker) : part && indent + part))
+        .join("\n");
+    };
     return { markdown, node: this.rebuilt(node, [first, ...rest]) };
   }
 
   /** `node` with the children it was written with. */
-  private rebuilt(node: Node, children: readonly Canonical[]): Node {
+  private rebuilt(node: Node, children: readonly { node: Node }[]): Node {
     return node.copy(Fragment.from(children.map((child) => child.node)));
   }
 
-  /** Children of a container from `from` on, lists kept apart by marker. */
-  private children(node: Node, from: number): Canonical[] {
+  /**
+   * Children of a container from `from` on, lists kept apart by marker. The first one written
+   * goes on the line of the item marker `opening`, if given: a list there takes another marker
+   * (`- - -` is a rule).
+   */
+  private children(node: Node, from: number, opening: string | null = null): Canonical[] {
     const out: Canonical[] = [];
     let prevMarker: string | null = null;
     let prev: Node | null = null;
     node.forEach((child, _offset, index) => {
       if (index < from) return;
-      const avoid = prev?.type === child.type ? [prevMarker] : [];
+      const avoid = prev ? (prev.type === child.type ? [prevMarker] : []) : [opening];
       const marker = child.type.name.endsWith("_list") ? freeMarker(child, avoid) : null;
-      const written = this.block(child, marker);
+      const oneLine =
+        child.type.name === "math_block" && prev && takesMathLines(prev)
+          ? oneLineMath(child)
+          : null;
+      const written = oneLine ? { markdown: oneLine, node: child } : this.block(child, marker);
       out.push(written);
       if (written.markdown !== null) {
         prevMarker = marker;
@@ -230,9 +290,12 @@ class Writer {
       case "heading":
         return this.heading(node);
       case "code_block":
-        return { markdown: fencedCode(node.textContent, node.attrs.info, "```"), node };
+        return { markdown: fencedCode(lineFeeds(node.textContent), node.attrs.info, "```"), node };
       case "mermaid":
-        return { markdown: fencedCode(node.attrs.code, mermaidInfo(node.attrs.info), "```"), node };
+        return {
+          markdown: fencedCode(lineFeeds(node.attrs.code), mermaidInfo(node.attrs.info), "```"),
+          node,
+        };
       case "math_block": {
         const tex = writableTex(node.attrs.tex);
         return { markdown: tex ? `$$\n${tex}\n$$` : "$$\n$$", node };
@@ -241,7 +304,7 @@ class Writer {
         return { markdown: "***", node };
       case "html_block":
       case "source_block":
-        return this.raw(node);
+        return writesNothing(node) ? { markdown: null, node } : this.raw(node);
       case "blockquote":
         return this.blockquote(node);
       case "bullet_list":

@@ -17,8 +17,8 @@ const { nodes } = schema;
 let nextSid = 1;
 
 const ALERT = /^\[!(note|tip|important|warning|caution)\][ \t]*$/i;
-const TASK = /^\[([ xX])\](?:[ \t]+|$)/;
-const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t]*$/;
+/** A line closing a frontmatter (`m`: anywhere in a text). */
+export const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t]*$/m;
 
 /** The YAML block opening the file: a `---` line up to the next `---` or `...` line. */
 export function findFrontmatter(lines: LineIndex): SourceMap["frontmatter"] {
@@ -42,7 +42,7 @@ function cellAlign(token: Token): CellAlign {
   return (found?.[1] as CellAlign | undefined) ?? null;
 }
 
-/** Removes a leading marker (task box, alert) from the first text token of an inline token. */
+/** Removes a leading marker (an alert's) from the first text token of an inline token. */
 function stripLeadingText(inline: Token, pattern: RegExp): RegExpExecArray | null {
   const children = inline.children ?? [];
   const first = children[0];
@@ -221,7 +221,7 @@ class BlockBuilder {
     const lines: string[] = [];
     // Indentation inside a definition means nothing, so it is not part of what it says.
     for (let line = from; line < to; line++)
-      lines.push(lineAt(this.source, parent, line + this.lineOffset).rest.trimStart());
+      lines.push(lineAt(this.source, parent, line + this.lineOffset).rest.replace(/^[ \t]+/, ""));
     return lines.join("\n");
   }
 
@@ -325,12 +325,9 @@ class BlockBuilder {
     return this.finish(record, children);
   }
 
-  /** Detects `- [ ]` / `- [x]` and removes the box from the item's first paragraph. */
+  /** `- [ ]` / `- [x]`, already taken off the item's first paragraph (see `taskBoxes`). */
   private taskBox(item: Token): boolean | null {
-    const open = this.tokens[this.pos] as Token;
-    if (open?.type !== "paragraph_open" || open.map?.[0] !== item.map?.[0]) return null;
-    const found = stripLeadingText(this.tokens[this.pos + 1] as Token, TASK);
-    return found ? found[1] !== " " : null;
+    return (item.meta?.checked as boolean | undefined) ?? null;
   }
 
   private table(token: Token, parent: BlockRecord | null, prev: BlockRecord | null): Node {
@@ -379,7 +376,14 @@ export function parseMarkdown(text: string, options: ParseOptions = {}): ParsedD
   const lines = new LineIndex(text, bom);
   const frontmatter = options.opensFile === false ? null : findFrontmatter(lines);
   const bodyLine = frontmatter?.end ?? 0;
-  const env: ParseEnv = { ...options.env };
+  // Parsing adds the definitions it reads to the env, and the caller's must stay as they were:
+  // the given references are only looked up (through the prototype), never copied.
+  const given = options.env;
+  const env: ParseEnv = {
+    ...given,
+    references: given?.references && Object.create(given.references),
+    footnotes: given?.footnotes && new Set(given.footnotes),
+  };
   const tokens = md.parse(text.slice(lines.starts[bodyLine]), env);
   const source: SourceMap = { lines, records: new Map(), top: [], frontmatter, env };
   const builder = new BlockBuilder(tokens, bodyLine, source, options.records ?? true);

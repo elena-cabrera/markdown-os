@@ -351,7 +351,7 @@ function changeTable(rng: Rng, tr: Transform): string | null {
     for (let i = 0; i < index; i++) at += table.child(i).nodeSize;
     return at;
   };
-  switch (int(rng, 4)) {
+  switch (int(rng, 5)) {
     case 0: {
       const cells: Node[] = [];
       table.child(0).forEach((cell) => {
@@ -384,11 +384,19 @@ function changeTable(rng: Rng, tr: Transform): string | null {
       tr.replaceWith(pos, pos + table.nodeSize, table.copy(Fragment.from(rows)));
       return "add column";
     }
+    case 3: {
+      // As pasting blocks into a cell does: the rows after the cut make a table with no header.
+      if (table.childCount < 2) return null;
+      const index = 1 + int(rng, table.childCount - 1);
+      tr.split(rowPos(index));
+      return "split table";
+    }
     default: {
       const align = pick(rng, [null, "left", "center", "right"]);
+      // Markup changes keep every size, so the positions in `table` stay right.
       table.forEach((row, offset) => {
         const cell = pos + 1 + offset + 1;
-        tr.setNodeMarkup(tr.mapping.map(cell), undefined, { ...row.child(0).attrs, align });
+        tr.setNodeMarkup(cell, undefined, { ...row.child(0).attrs, align });
       });
       return "align";
     }

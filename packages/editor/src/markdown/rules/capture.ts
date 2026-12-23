@@ -34,12 +34,20 @@ function captureLink(md: MarkdownIt, name: "link" | "image", tokenType: string):
   });
 }
 
+/** Spaces ending `text`, counted from its end: a regex would scan all of it. */
+function trailingSpaces(text: string): number {
+  let i = text.length;
+  while (i > 0 && text.charCodeAt(i - 1) === 0x20) i--;
+  return text.length - i;
+}
+
 /** Records the exact markup of hard breaks: the trailing spaces, or a backslash. */
 function captureBreaks(md: MarkdownIt): void {
   const newline = ruleFn(md, "newline");
   md.inline.ruler.at("newline", (state, silent) => {
+    if (state.src.charCodeAt(state.pos) !== 0x0a) return false;
     const count = state.tokens.length;
-    const spaces = state.pending.length - state.pending.replace(/ +$/, "").length;
+    const spaces = trailingSpaces(state.pending);
     if (!newline(state, silent)) return false;
     const token = state.tokens[state.tokens.length - 1];
     if (!silent && state.tokens.length > count && token?.type === "hardbreak") {

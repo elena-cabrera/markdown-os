@@ -45,7 +45,8 @@ function rawHtml(piece: Node | string): string {
 /**
  * Inline nodes with their HTML tag marks as the raw tags they render as (strings; raw tags
  * already written as atoms stay nodes, with their formatting), nested as HTML must be: of tags
- * opening together the longer one goes outside. A tag closed and opened again right away (a
+ * opening together the longer one goes outside. Tags around the same text nest either way, so
+ * the order of a node's tag marks does not matter. A tag closed and opened again right away (a
  * mark split where it crossed another) is one.
  */
 export function tagged(children: readonly Node[]): (Node | string)[] {

@@ -14,10 +14,12 @@ export interface TextContext {
   level: EscapeLevel;
   /** Inside a table cell: `|` always needs escaping. */
   table: boolean;
-  /** Inside link text or image alt: brackets need escaping. */
+  /** Brackets need escaping: inside link text or image alt, unless they pair up there. */
   brackets: boolean;
   /** The text starts a line of a paragraph or setext heading. */
   lineStart: boolean;
+  /** That line goes on from the one above, where only a list starting at 1 can begin. */
+  continuation?: boolean;
   /** The text ends its line. */
   lineEnd: boolean;
   /** Character written just before the text ("" at the start of the block). */
@@ -45,7 +47,7 @@ export function isAsciiPunct(ch: string): boolean {
 }
 
 /** Index of the character to escape so a line starting with `text` stays paragraph text. */
-function lineStartEscape(text: string, lineEnd: boolean): number {
+function lineStartEscape(text: string, lineEnd: boolean, continuation: boolean): number {
   if (
     /^(?:#{1,6}(?:[ \t]|$)|>|[-+*](?:[ \t]|$)|`{3,}|~{3,}|\$\$|<[A-Za-z/!?]|\[\^?[^\]]*\]:|\[[ xX]\](?:[ \t]|$)|\[![A-Za-z]+\])/.test(
       text,
@@ -54,7 +56,7 @@ function lineStartEscape(text: string, lineEnd: boolean): number {
     return 0;
   }
   const ordered = /^\d{1,9}(?=[.)](?:[ \t]|$))/.exec(text);
-  if (ordered) return ordered[0].length;
+  if (ordered && !(continuation && Number(ordered[0]) !== 1)) return ordered[0].length;
   if (lineEnd && /^[-*_=](?:[ \t]*[-*_=])*[ \t]*$/.test(text)) return 0;
   // A table delimiter row would make the line above a table header.
   if (lineEnd && /^[|:-][-:| \t]*$/.test(text) && text.includes("-")) return 0;
@@ -130,9 +132,19 @@ function escapesAt(ch: string, text: string, i: number, ctx: TextContext): boole
   }
 }
 
+/** Whether every bracket of `text` pairs up, as link text and image alt may hold them. */
+export function pairedBrackets(text: string): boolean {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === "[") depth++;
+    else if (ch === "]" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 /** `text` with the backslashes it needs in `ctx`. */
 export function escapeText(text: string, ctx: TextContext): string {
-  const forced = ctx.lineStart ? lineStartEscape(text, ctx.lineEnd) : -1;
+  const forced = ctx.lineStart ? lineStartEscape(text, ctx.lineEnd, !!ctx.continuation) : -1;
   const breaks = ctx.level > 0 ? autolinkBreaks(text, ctx.around) : null;
   let out = "";
   for (let i = 0; i < text.length; i++) {
@@ -155,9 +167,12 @@ export function escapeText(text: string, ctx: TextContext): string {
 }
 
 /**
- * Numeric reference for whitespace the parser would otherwise strip: blocks are trimmed of any
- * Unicode whitespace, lines of spaces and tabs.
+ * Numeric reference for whitespace the parser would otherwise strip at the edge of a line: a
+ * cell is trimmed of any Unicode whitespace, a block and its lines only of spaces, tabs and
+ * line breaks. A U+FEFF opening the file would be its byte order mark, so it is one too. A
+ * vertical tab has none: its reference reads as U+FFFD.
  */
-export function whitespaceEntity(ch: string): string | null {
-  return /^\s$/u.test(ch) ? `&#${ch.codePointAt(0)};` : null;
+export function whitespaceEntity(ch: string, cell: boolean): string | null {
+  const stripped = cell ? /^[^\S\v]$/u : /^[ \t\r\n\uFEFF]$/;
+  return stripped.test(ch) ? `&#${ch.codePointAt(0)};` : null;
 }

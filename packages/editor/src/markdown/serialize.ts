@@ -1,20 +1,28 @@
 import type { Node } from "prosemirror-model";
+import { writableStart } from "../schema.ts";
 import {
   ALTERNATE_MARKER,
   type ChildOptions,
   canFollow,
   canFollowParagraph,
+  closesWithQuoteLine,
   columns,
+  endingParagraph,
   LIST_TYPES,
+  lastItemColumn,
   needsBlankLine,
   ownMarker,
+  quoteClosing,
   thematicBreak,
 } from "./adjacency.ts";
+import { append } from "./arrays.ts";
+import { freeMarker } from "./canonical.ts";
 import { type Chunk, firstLineOrigin, type LinesChunk } from "./chunks.ts";
-import { sameContent } from "./equal.ts";
+import { identical, sameContent } from "./equal.ts";
+import { missingHtmlClose } from "./html-block.ts";
 import { changedLabels, definitions, usesLabel } from "./labels.ts";
 import { leafMarkdown, missingFence } from "./leaf.ts";
-import { splitLines, stripFinalEol } from "./lines.ts";
+import { emptyLine, splitLines, stripFinalEol } from "./lines.ts";
 import { parseMarkdown } from "./parse.ts";
 import { blankParagraph } from "./reading.ts";
 import { settle, verifiedWindows, type WrittenBlocks } from "./settle.ts";
@@ -37,8 +45,12 @@ interface Place {
   prev: Node | null;
   /** The block before it was written again: its end may be where this one starts. */
   prevChanged: boolean;
+  /** How the block before it is written. */
+  prevChunks: Chunk[];
   /** The marker a list must be written with, null for other blocks. */
   marker: string | null;
+  /** A loose list writes a blank line between any two of its items. */
+  apart: boolean;
 }
 
 /** A top-level block in the body's chunks (see `WrittenBlocks`). */
@@ -50,6 +62,8 @@ interface Group {
   anchored: boolean;
   last: boolean;
   marker: string | null;
+  /** For a loose list, its text with every item apart (see `WrittenBlocks.apart`). */
+  apart: (() => string) | null;
 }
 
 class Writer {
@@ -141,7 +155,7 @@ class Writer {
     let same = this.cache.get(node);
     if (same === undefined) {
       same =
-        (node === record.node || node.eq(record.node)) &&
+        (node === record.node || identical(node, record.node)) &&
         // Its bytes would now refer to a definition that changed.
         !(this.staleLabels.size && usesLabel(node, this.staleLabels));
       this.cache.set(node, same);
@@ -262,9 +276,10 @@ class Writer {
     let prevRecord: BlockRecord | null = null;
     let prevMarker: string | null = null;
     let prevChanged = false;
-    node.forEach((child, offset) => {
+    let prevChunks: Chunk[] = [];
+    node.forEach((given, offset, index) => {
       const pos = start + offset;
-      const childRecord = this.claim(child, pos);
+      const childRecord = this.claim(given, pos);
       const gapStart = prevRecord?.end ?? 0;
       // Still after what it followed in the source (or still first), in the same container.
       const adjacent = !!(
@@ -273,19 +288,31 @@ class Writer {
         childRecord.prev === prevRecord &&
         (prev === null) === (prevRecord === null)
       );
+      // In a tight item a block goes right under the one above, in a style that can.
+      const child =
+        options.tight && prev && !canFollow(prev, given) ? endingParagraph(given) : given;
       const changed = !(childRecord && this.unchanged(child, childRecord));
       // Two lists that were apart in the source (blank lines after an empty item) still are.
       const apart = adjacent && !changed && !prevChanged;
       const marker = LIST_TYPES.has(child.type.name)
         ? apart
           ? ownMarker(child)
-          : this.listMarker(child, prev, prevMarker)
+          : this.listMarker(child, prev, prevMarker, node.maybeChild(index + 1))
         : null;
-      let chunks = this.block(child, pos, childRecord, { adjacent, prev, prevChanged, marker });
+      const place = { adjacent, prev, prevChanged, prevChunks, marker };
+      const write = (apart: boolean) => {
+        const chunks = this.block(child, pos, childRecord, { ...place, apart });
+        return place.prev && !adjacent && LIST_TYPES.has(place.prev.type.name)
+          ? this.dedent(chunks, child, lastItemColumn(this.join(place.prevChunks)))
+          : chunks;
+      };
+      const chunks = write(false);
       if (!chunks.length) return;
       if (prev) {
         const fence = prevRecord && !prevChanged ? missingFence(prevRecord, this.source) : null;
         if (fence) out.push(this.raw(fence + this.eol));
+        const close = prev.type.name === "html_block" ? missingHtmlClose(prev.attrs.html) : null;
+        if (close !== null) out.push(this.text(close));
       }
       const sepStart = out.length;
       if (prev) {
@@ -299,9 +326,8 @@ class Writer {
               this.source.lines.content(gapStart - 1).trim() !== ""
             : needsBlankLine(prev, child, options)
         ) {
-          out.push(this.raw(this.eol));
+          append(out, this.separator(prev, child, prevChunks, options));
         }
-        if (!adjacent && LIST_TYPES.has(prev.type.name)) chunks = this.dedent(chunks);
       }
       if (top) {
         const verbatim = !changed && chunks.length === 1 && chunks[0]?.kind === "lines";
@@ -315,27 +341,58 @@ class Writer {
           anchored,
           last: !!childRecord && childRecord === this.source.top[this.source.top.length - 1],
           marker,
+          apart:
+            LIST_TYPES.has(child.type.name) && !child.attrs.tight
+              ? () => this.join(write(true))
+              : null,
         });
       }
-      out.push(...chunks);
+      append(out, chunks);
       prev = child;
       prevRecord = childRecord;
       prevMarker = marker;
       prevChanged = changed;
+      prevChunks = chunks;
     });
     return out;
   }
 
   /**
-   * A block's own indentation means nothing where it was, but right after a list it would put
-   * the block inside the list: its lines lose the first line's leading spaces.
+   * What parts `next` from `prev` (written as `prevChunks`) when it cannot come right under it:
+   * in a tight item, the bare `>` line that closes the quote `prev` ends in, if that is enough
+   * and it is not there yet (see `closesWithQuoteLine`); else a blank line.
    */
-  private dedent(chunks: Chunk[]): Chunk[] {
+  private separator(prev: Node, next: Node, prevChunks: Chunk[], options: ChildOptions): Chunk[] {
+    const quoted = prev.type.name === "blockquote" && next.type.name === "blockquote";
+    if (options.tight && !quoted && closesWithQuoteLine(prev)) {
+      const last = prevChunks[prevChunks.length - 1];
+      const line = (splitLines(last ? this.materialize(last) : "").pop() ?? "").replace(
+        /[\r\n]+$/,
+        "",
+      );
+      if (/^[ \t>]*>[ \t]*$/.test(line)) return [];
+      const closing = quoteClosing(line);
+      if (closing !== null) return [this.text(closing)];
+    }
+    return [this.raw(this.eol)];
+  }
+
+  /**
+   * A block's own indentation means nothing where it was, but right after a list it would put
+   * the block inside the list's last item, whose content starts at `column`: its lines lose as
+   * many leading spaces as take its first line out of the item, and no more, so that what was
+   * outside the block before still is. Raw HTML goes on from its first line whatever the
+   * indentation of the others, which may be preformatted text.
+   */
+  private dedent(chunks: Chunk[], node: Node, column: number): Chunk[] {
     const lines = splitLines(chunks.map((chunk) => this.materialize(chunk, true)).join(""));
-    const width = /^ */.exec(lines[0] ?? "")?.[0].length ?? 0;
-    if (width === 0) return chunks;
+    const width = (/^ */.exec(lines[0] ?? "")?.[0].length ?? 0) - Math.max(column - 1, 0);
+    if (width <= 0) return chunks;
     const indent = new RegExp(`^ {0,${width}}`);
-    return [this.raw(lines.map((line) => line.replace(indent, "")).join(""))];
+    const html = node.type.name === "html_block";
+    return [
+      this.raw(lines.map((line, i) => (html && i > 0 ? line : line.replace(indent, ""))).join("")),
+    ];
   }
 
   /**
@@ -347,13 +404,16 @@ class Writer {
     const { adjacent, marker } = place;
     const prev = adjacent && !place.prevChanged ? null : place.prev;
     const isList = marker !== null;
-    // An indented code block right after a list, a footnote or another indented code block
-    // would join it.
+    // An indented code block right after a footnote or another indented code block would join
+    // it, as it would join a list whose last item it reaches.
     const indentedJoins =
       !!prev &&
-      (LIST_TYPES.has(prev.type.name) ||
-        (prev.type.name === "source_block" && prev.attrs.kind === "footnote") ||
-        (prev.type.name === "code_block" && prev.attrs.fence === null));
+      node.type.name === "code_block" &&
+      node.attrs.fence === null &&
+      (LIST_TYPES.has(prev.type.name)
+        ? this.codeIndent(node, record) >= lastItemColumn(this.join(place.prevChunks))
+        : (prev.type.name === "source_block" && prev.attrs.kind === "footnote") ||
+          (prev.type.name === "code_block" && prev.attrs.fence === null));
     const keepsMarkup = isList
       ? marker === ownMarker(node)
       : !(indentedJoins && node.attrs.fence === null);
@@ -367,7 +427,7 @@ class Writer {
         return this.blockquote(node, pos, record);
       case "bullet_list":
       case "ordered_list":
-        return this.list(node, pos, record, marker ?? ownMarker(node), !adjacent);
+        return this.list(node, pos, record, marker ?? ownMarker(node), !adjacent, place.apart);
       case "table":
         return this.table(node, pos, record);
       default: {
@@ -377,19 +437,28 @@ class Writer {
     }
   }
 
+  /** Columns indenting the first line of indented code, as it was or as it would be written. */
+  private codeIndent(node: Node, record: BlockRecord | null): number {
+    const line =
+      record && this.unchanged(node, record)
+        ? lineAt(this.source, record.parent, record.start).rest
+        : `    ${node.textContent}`;
+    return columns(/^[ \t]*/.exec(line)?.[0] ?? "", 0);
+  }
+
   /**
    * A rewritten leaf, one chunk per line. Line `i` stands for the block's original line `i` when
-   * both are blank or both are not, so containers give it that line's own prefix (`>>`, a lazy
-   * continuation, a tab after a list marker).
+   * both are empty, both only spaces or both hold text, so containers give it that line's own
+   * prefix (`>>`, a lazy continuation, a tab after a list marker). The spaces of a line holding
+   * nothing else are its container's prefix, not code's: such a line takes a new one.
    */
   private leafLines(markdown: string, record: BlockRecord | null): Chunk[] {
     if (!record) return [this.text(markdown)];
+    const kind = (text: string) => (emptyLine(text) ? 0 : text.trim() === "" ? 1 : 2);
     return markdown.split("\n").map((text, i) => {
       const line = record.start + i;
-      const blank = text.trim() === "";
       const maps =
-        line < record.end &&
-        blank === (lineAt(this.source, record.parent, line).rest.trim() === "");
+        line < record.end && kind(text) === kind(lineAt(this.source, record.parent, line).rest);
       return maps
         ? { kind: "text", text: text + this.eol, level: record.parent, line }
         : { kind: "text", text: text + this.eol, level: null, line: -1 };
@@ -421,7 +490,7 @@ class Writer {
       !blankBefore
     )
       inner.push(this.text(""));
-    inner.push(...this.children(node, pos + 1, record, { tight: false }));
+    append(inner, this.children(node, pos + 1, record, { tight: false }));
     if (trail) inner.push(trail);
     if (!inner.length) inner.push(this.raw(this.eol));
     const style = (record && prefixAt(this.source, record, record.start)) || "> ";
@@ -429,17 +498,30 @@ class Writer {
     // After a bare `>`, the parser takes one space of the content as part of the marker.
     const spaced = /[ \t]$/.test(style) ? style : `${style} `;
     return this.lift(inner, record, (line) =>
-      line.trim() === "" ? blank : /^[ \t]/.test(line) ? spaced : style,
+      emptyLine(line) ? blank : /^[ \t]/.test(line) ? spaced : style,
     );
   }
 
   /**
-   * A list right after one of the same type written with the same marker would merge with it:
-   * switch marker. `prevMarker` is what the previous list was written with.
+   * A list next to one of the same type written with the same marker would merge with it: it
+   * switches marker. `prevMarker` is what the list before it was written with; the author's list
+   * after it keeps its own, so the new one gives way.
    */
-  private listMarker(node: Node, prev: Node | null, prevMarker: string | null): string {
+  private listMarker(
+    node: Node,
+    prev: Node | null,
+    prevMarker: string | null,
+    next: Node | null,
+  ): string {
     const own = ownMarker(node);
-    return prev?.type === node.type && prevMarker === own ? (ALTERNATE_MARKER[own] ?? own) : own;
+    const record = next?.type === node.type ? this.lookup(next) : null;
+    const avoid = [
+      prev?.type === node.type ? prevMarker : null,
+      next && record && this.unchanged(next, record) ? ownMarker(next) : null,
+    ];
+    if (!avoid.includes(own)) return own;
+    const alternate = ALTERNATE_MARKER[own] ?? own;
+    return avoid.includes(alternate) ? freeMarker(node, avoid) : alternate;
   }
 
   private numbering(list: BlockRecord | null): "same" | "sequence" | "kept" {
@@ -451,17 +533,21 @@ class Writer {
     return numbers.every((n, i) => n === (numbers[0] as number) + i) ? "sequence" : "kept";
   }
 
-  /** `moved`: the list is not where it was, so its tabs stand for other widths. */
+  /**
+   * `moved`: the list is not where it was, so its tabs stand for other widths. `apart`: a loose
+   * list's items are apart by a blank line even where they were not.
+   */
   private list(
     node: Node,
     pos: number,
     record: BlockRecord | null,
     marker: string,
     moved: boolean,
+    apart: boolean,
   ): Chunk[] {
     const ordered = node.type.name === "ordered_list";
     const numbering = ordered ? this.numbering(record) : "sequence";
-    const start = node.attrs.start as number;
+    const start = writableStart(node.attrs.start);
     const firstItem = record?.children[0];
     // New items take the indentation and spacing the list's first item was written with.
     // Tabs only mean the same at the same column: new items get the spaces they stood for.
@@ -471,16 +557,28 @@ class Writer {
           lineAt(this.source, (record as BlockRecord).parent, firstItem.start).col,
         )
       : "";
-    const lead = /^\s*/.exec(firstPrefix)?.[0] ?? "";
-    const spacing = /\s*$/.exec(firstPrefix)?.[0] || " ";
+    const indentation = (prefix: string) => ({
+      lead: /^\s*/.exec(prefix)?.[0] ?? "",
+      spacing: /\s*$/.exec(prefix)?.[0] || " ",
+    });
     const out: Chunk[] = [];
     let number = start - 1;
     let prevItem: BlockRecord | null = null;
+    const claimed: (BlockRecord | null)[] = [];
+    node.forEach((item, offset) => {
+      claimed.push(this.claim(item, pos + 1 + offset));
+    });
+    const places = claimed.map((itemRecord) =>
+      record && itemRecord?.parent === record ? itemRecord : null,
+    );
     node.forEach((item, offset, index) => {
       const itemPos = pos + 1 + offset;
-      const itemRecord = this.claim(item, itemPos);
-      const inPlace = record && itemRecord?.parent === record ? itemRecord : null;
-      const chunks = this.item(item, itemPos, itemRecord, node.attrs.tight as boolean);
+      const itemRecord = claimed[index] as BlockRecord | null;
+      const inPlace = places[index] as BlockRecord | null;
+      // In a loose list, an item of the author's whose blocks had no blank line between them
+      // still has none: the blank lines elsewhere keep the list loose.
+      const tight = !!node.attrs.tight || (!!itemRecord && !blankBetween(itemRecord));
+      const chunks = this.item(item, itemPos, itemRecord, tight);
       const written =
         inPlace && firstLineOrigin(chunks[0]) === inPlace.start
           ? prefixAt(this.source, record as BlockRecord, inPlace.start)
@@ -490,7 +588,7 @@ class Writer {
       if (numbering === "same" || index === 0) number = start;
       else if (numbering === "kept" && !Number.isNaN(originalNumber)) number = originalNumber;
       else number++;
-      const wanted = ordered ? `${number}${marker}` : marker;
+      const wanted = ordered ? `${writableStart(number)}${marker}` : marker;
       if (index > 0) {
         const adjacent = inPlace && prevItem && inPlace.prev === prevItem;
         if (adjacent && inPlace.start > (prevItem as BlockRecord).end) {
@@ -500,22 +598,32 @@ class Writer {
             from: (prevItem as BlockRecord).end,
             to: inPlace.start,
           };
-          out.push(...this.lift([gap], record, () => ""));
-        } else if (!adjacent && !node.attrs.tight) out.push(this.text(""));
+          append(
+            out,
+            this.lift([gap], record, () => ""),
+          );
+        } else if (
+          !node.attrs.tight &&
+          (apart || (!adjacent && apartInSource(record, places, index)))
+        )
+          out.push(this.text(""));
       }
       // Tabs in the marker's spacing widen to the column they reach where the item starts.
       const col = inPlace
         ? lineAt(this.source, (record as BlockRecord).parent, inPlace.start).col
         : 0;
-      const style = { lead, spacing, col };
+      // An item still in place whose first line is new keeps its own indentation and spacing.
+      const own =
+        inPlace && expandTabs(prefixAt(this.source, record as BlockRecord, inPlace.start), col);
+      const style = { ...indentation(own || firstPrefix), col };
       let lines = this.itemLines(chunks, record, original, wanted, style);
       if (itemRecord && !inPlace && !this.itemReadsTheSame(lines, item)) {
         // Lines that were lazy where the item was are not once it moves: written again.
         this.whole.delete(itemRecord);
-        const fresh = this.item(item, itemPos, null, node.attrs.tight as boolean);
+        const fresh = this.item(item, itemPos, null, tight);
         lines = this.itemLines(fresh, record, null, wanted, style);
       }
-      out.push(...lines);
+      append(out, lines);
       prevItem = itemRecord;
     });
     return out;
@@ -577,11 +685,11 @@ class Writer {
       const under = " ".repeat(columns(marker, col) + 1);
       return [
         this.raw(marker + this.eol),
-        ...this.lift(chunks, null, (line) => (line.trim() === "" ? "" : under)),
+        ...this.lift(chunks, null, (line) => (emptyLine(line) ? "" : under)),
       ];
     }
     const indent = " ".repeat(width - absorbed);
-    const indented = (line: string) => (line.trim() === "" ? "" : indent);
+    const indented = (line: string) => (emptyLine(line) ? "" : indent);
     const head = fits
       ? this.lift([first], list, () => prefix)
       : [{ kind: "text", text: prefix + firstText, level: null, line: -1 } as Chunk];
@@ -590,12 +698,13 @@ class Writer {
   }
 
   /** Chunks for a list item, at the level of the list it was parsed in. */
-  private item(node: Node, pos: number, record: BlockRecord | null, tight: boolean): Chunk[] {
-    if (record && this.unchanged(node, record)) {
+  private item(given: Node, pos: number, record: BlockRecord | null, tight: boolean): Chunk[] {
+    if (record && this.unchanged(given, record)) {
       return [{ kind: "lines", level: record.parent, from: record.start, to: record.end }];
     }
-    const checked = node.attrs.checked as boolean | null;
+    const checked = given.attrs.checked as boolean | null;
     const box = checked === null ? "" : checked ? "[x] " : "[ ] ";
+    const node = box && tight ? this.underBox(given) : given;
     const inner: Chunk[] = [];
     const { lead, trail } = record ? this.edges(record) : { lead: null, trail: null };
     if (lead) inner.push(lead);
@@ -605,7 +714,7 @@ class Writer {
       inner.push(this.raw(this.eol));
       if (!canFollowParagraph(node.child(1))) inner.push(this.raw(this.eol));
     }
-    inner.push(...this.children(node, pos + 1, record, { tight }));
+    append(inner, this.children(node, pos + 1, record, { tight }));
     if (trail) inner.push(trail);
     if (!inner.length) return box ? [this.text(box.trimEnd())] : [];
 
@@ -642,6 +751,17 @@ class Writer {
     }
     const body = record && originalBox === null ? this.withoutBox(rest, record) : rest;
     return [...head, ...this.lift(body, record, () => "")];
+  }
+
+  /**
+   * A task box on an item's blank first line is paragraph text: the block under it is written in
+   * a style that ends a paragraph (a blank line between would make the list loose).
+   */
+  private underBox(item: Node): Node {
+    const next = item.maybeChild(1);
+    if (!next || !blankParagraph(item.child(0))) return item;
+    const restyled = endingParagraph(next);
+    return restyled === next ? item : item.copy(item.content.replaceChild(1, restyled));
   }
 
   /** The item's original first line, moved down by a new first block, loses its task box. */
@@ -711,13 +831,21 @@ class Writer {
     const tail: Chunk[] = last
       ? [{ kind: "lines", level: null, from: last.end, to: lines.count }]
       : [];
-    const settled = this.settle(body, frontmatter === null && this.join(head) === "");
+    const settled = this.settle(body, {
+      atStart: frontmatter === null && this.join(head) === "",
+      bom: lines.bom,
+      tail: this.join(tail),
+      finalEol: lines.finalEol,
+    });
     out += this.join([...head, ...settled, ...tail]);
     return lines.finalEol ? out : stripFinalEol(out);
   }
 
   /** `body` with the blocks that do not read back as the document rewritten (see `settle`). */
-  private settle(body: Chunk[], atStart: boolean): Chunk[] {
+  private settle(
+    body: Chunk[],
+    ends: { atStart: boolean; bom: boolean; tail: string; finalEol: boolean },
+  ): Chunk[] {
     const { groups } = this;
     const end = (i: number) => groups[i + 1]?.sepStart ?? body.length;
     const text = (from: number, to: number) => this.join(body.slice(from, to));
@@ -731,6 +859,7 @@ class Writer {
       anchored: (i) => group(i).anchored,
       last: (i) => group(i).last,
       marker: (i) => group(i).marker,
+      apart: (i) => group(i).apart?.() ?? null,
       moved: this.moved,
     };
     const live = this.current();
@@ -738,14 +867,15 @@ class Writer {
       env: live.env,
       notes: live.env.footnotes ?? new Set(),
       eol: this.eol,
-      atStart,
+      ...ends,
+      sourceUnframed: this.source.frontmatter === null,
       verified: verifiedWindows(this.source, this.definitionsKey),
     });
     if (!rewritten.size) return body;
     const out: Chunk[] = [];
     groups.forEach((group, i) => {
       const replaced = rewritten.get(i);
-      if (replaced === undefined) out.push(...body.slice(group.sepStart, end(i)));
+      if (replaced === undefined) append(out, body.slice(group.sepStart, end(i)));
       else out.push(this.raw(replaced));
     });
     return out;
@@ -774,6 +904,42 @@ class Writer {
     if (to > from) out += this.source.lines.slice(from, to);
     return out;
   }
+}
+
+/** Whether a container's blocks had a blank line between two of them in the source. */
+function blankBetween(record: BlockRecord): boolean {
+  return record.children.some(
+    (child, k) => k > 0 && child.start > (record.children[k - 1] as BlockRecord).end,
+  );
+}
+
+/**
+ * Whether a loose list had a blank line where item `index`, new or moved, now starts: between
+ * the items around it that are still in place (`places`, each item's record in `list` or null),
+ * else beside the nearest one. A list with nothing of its own left has its items apart.
+ */
+function apartInSource(
+  list: BlockRecord | null,
+  places: readonly (BlockRecord | null)[],
+  index: number,
+): boolean {
+  if (!list) return true;
+  const sourceIndex = (k: number) => list.children.indexOf(places[k] as BlockRecord);
+  let before = -1;
+  for (let k = index - 1; k >= 0 && before < 0; k--) if (places[k]) before = sourceIndex(k);
+  let after = -1;
+  for (let k = index; k < places.length && after < 0; k++) if (places[k]) after = sourceIndex(k);
+  const gap = (k: number) => {
+    const next = list.children[k + 1];
+    return k >= 0 && !!next && next.start > (list.children[k] as BlockRecord).end;
+  };
+  if (before >= 0 && after > before) {
+    for (let k = before; k < after; k++) if (gap(k)) return true;
+    return false;
+  }
+  if (before > 0) return gap(before - 1);
+  if (after >= 0 && after + 1 < list.children.length) return gap(after);
+  return true;
 }
 
 /** Markdown for `doc`: original bytes for everything that did not change. */

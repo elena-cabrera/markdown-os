@@ -80,6 +80,19 @@ export function stripFinalEol(text: string): string {
   return text;
 }
 
+/**
+ * Text with every line break a line feed. In code, math and diagrams markdown holds a carriage
+ * return only as a line break, which reads back as a line feed.
+ */
+export function lineFeeds(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+/** Whether a line (with or without its line ending) holds nothing at all, not even spaces. */
+export function emptyLine(line: string): boolean {
+  return /^(?:\r\n|\r|\n)?$/.test(line);
+}
+
 /** Splits text into lines, each keeping its own line ending. */
 export function splitLines(text: string): string[] {
   const out: string[] = [];

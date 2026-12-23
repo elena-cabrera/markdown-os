@@ -24,16 +24,17 @@ function interrupts(state: StateBlock, line: number, endLine: number): boolean {
 
 /**
  * Lines `[start, end)` without the definition's own indentation, the rest of each line's
- * indentation as the spaces the parser counted, so the text reads the same alone and wherever
- * its tabs were.
+ * indentation as the spaces the parser counted past the container's, so the text reads the
+ * same alone and wherever its tabs were: a line indented enough to go on with the definition
+ * still is.
  */
 function definitionText(state: StateBlock, start: number, end: number): string {
-  const base = state.sCount[start] as number;
   const lines: string[] = [];
   for (let line = start; line < end; line++) {
     const from = (state.bMarks[line] as number) + (state.tShift[line] as number);
     const text = state.src.slice(from, state.eMarks[line]);
-    const indent = Math.max(0, (state.sCount[line] as number) - base);
+    const indent =
+      line === start ? 0 : Math.max(0, (state.sCount[line] as number) - state.blkIndent);
     lines.push(text.trim() === "" ? "" : " ".repeat(indent) + text);
   }
   return lines.join("\n");
