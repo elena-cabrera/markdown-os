@@ -50,6 +50,11 @@ the app. (Right-click > Open no longer skips this step on current macOS.)
 way to run them; use the web app there. If you had Markdown-OS 1.x, uninstall it first in
 Settings > Apps: version 2 installs beside it instead of replacing it.
 
+### Code signing policy
+
+See the [code signing policy](docs/code-signing-policy.md): who can release, what is signed and
+which connections the app makes.
+
 ## In the browser
 
 [markdown-os.elenacabrera.xyz/app](https://markdown-os.elenacabrera.xyz/app/) runs the same
