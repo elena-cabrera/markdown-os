@@ -1,6 +1,6 @@
 import { Mark, type Node } from "prosemirror-model";
 import { parseMarkdown } from "./parse.ts";
-import type { SourceMap } from "./source.ts";
+import type { BlockRecord, SourceMap } from "./source.ts";
 
 /** Identical except for block ids. */
 export function equalIgnoringSids(a: Node, b: Node): boolean {
@@ -30,50 +30,53 @@ export interface TextPatch {
   frontmatter: string | null;
 }
 
-/**
- * Pairs each block of `kept` with its twin in `fresh`. Fails when `kept` has a block without
- * an id (or one already paired), since its record could not be found again.
- */
-function pairBlocks(kept: Node, fresh: Node, pairs: Map<number, number>): boolean {
+/** Blocks kept from a document, by id: the node and the record of its twin in a new parse. */
+export type Bindings = Map<number, [node: Node, record: BlockRecord | undefined]>;
+
+function pairInto(
+  kept: Node,
+  fresh: Node,
+  source: SourceMap,
+  bindings: Bindings,
+  added: number[],
+): boolean {
   const freshSid = fresh.attrs.sid as number | null | undefined;
   const keptSid = kept.attrs.sid as number | null | undefined;
   if (freshSid != null) {
-    if (keptSid == null || pairs.has(keptSid)) return false;
-    pairs.set(keptSid, freshSid);
+    if (keptSid == null || bindings.has(keptSid) || source.records.has(keptSid)) return false;
+    bindings.set(keptSid, [kept, source.records.get(freshSid)]);
+    added.push(keptSid);
   }
   if (kept.isTextblock || kept.isAtom) return true;
   for (let i = 0; i < kept.childCount; i++) {
-    if (!pairBlocks(kept.child(i), fresh.child(i), pairs)) return false;
+    if (!pairInto(kept.child(i), fresh.child(i), source, bindings, added)) return false;
   }
   return true;
 }
 
-function keep(kept: Node, fresh: Node, pairs: Map<number, number>): boolean {
-  if (!equalIgnoringSids(kept, fresh)) return false;
-  const local = new Map(pairs);
-  if (!pairBlocks(kept, fresh, local)) return false;
-  for (const [keptSid, freshSid] of local) pairs.set(keptSid, freshSid);
-  return true;
+/**
+ * Adds each block of `kept` to `bindings` with the record of its twin in `fresh`, parsed into
+ * `source`. Fails, adding nothing, when `kept` has a block without an id (or one already
+ * bound), since its record could not be found again.
+ */
+export function pairBlocks(
+  kept: Node,
+  fresh: Node,
+  source: SourceMap,
+  bindings: Bindings,
+): boolean {
+  const added: number[] = [];
+  if (pairInto(kept, fresh, source, bindings, added)) return true;
+  for (const sid of added) bindings.delete(sid);
+  return false;
 }
 
-function bindKept(
-  doc: Node,
-  ranges: [number, number][],
-  source: SourceMap,
-  pairs: Map<number, number>,
-): void {
-  const kept = new Map<number, Node>();
-  const collect = (node: Node): void => {
-    const sid = node.attrs.sid as number | null | undefined;
-    if (sid != null) kept.set(sid, node);
-    if (!node.isTextblock && !node.isAtom) node.forEach(collect);
-  };
-  for (const [from, to] of ranges) for (let i = from; i < to; i++) collect(doc.child(i));
-  for (const [keptSid, freshSid] of pairs) {
-    const record = source.records.get(freshSid);
+/** Binds the kept blocks to the records of their twins, so they serialize as the new text. */
+export function bindBlocks(source: SourceMap, bindings: Bindings): void {
+  for (const [sid, [node, record]] of bindings) {
     if (!record) continue;
-    record.node = kept.get(keptSid) as Node;
-    source.records.set(keptSid, record);
+    record.node = node;
+    source.records.set(sid, record);
   }
 }
 
@@ -81,12 +84,14 @@ function bindKept(
 export function patchFromText(doc: Node, text: string): TextPatch {
   const parsed = parseMarkdown(text);
   const next = parsed.doc;
-  const pairs = new Map<number, number>();
+  const bindings: Bindings = new Map();
+  const keep = (kept: Node, fresh: Node) =>
+    equalIgnoringSids(kept, fresh) && pairBlocks(kept, fresh, parsed.source, bindings);
   let start = 0;
   while (
     start < doc.childCount &&
     start < next.childCount &&
-    keep(doc.child(start), next.child(start), pairs)
+    keep(doc.child(start), next.child(start))
   ) {
     start++;
   }
@@ -94,19 +99,11 @@ export function patchFromText(doc: Node, text: string): TextPatch {
   while (
     end < doc.childCount - start &&
     end < next.childCount - start &&
-    keep(doc.child(doc.childCount - 1 - end), next.child(next.childCount - 1 - end), pairs)
+    keep(doc.child(doc.childCount - 1 - end), next.child(next.childCount - 1 - end))
   ) {
     end++;
   }
-  bindKept(
-    doc,
-    [
-      [0, start],
-      [doc.childCount - end, doc.childCount],
-    ],
-    parsed.source,
-    pairs,
-  );
+  bindBlocks(parsed.source, bindings);
   const nodes: Node[] = [];
   for (let i = start; i < next.childCount - end; i++) nodes.push(next.child(i));
   return {

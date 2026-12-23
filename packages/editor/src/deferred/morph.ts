@@ -1,6 +1,7 @@
 import { Fragment, Mark, type Node, Slice } from "prosemirror-model";
 import { ReplaceStep, type Transform } from "prosemirror-transform";
-import { equalIgnoringSids } from "../markdown/patch.ts";
+import type { SourceMap } from "../markdown/index.ts";
+import { type Bindings, equalIgnoringSids, pairBlocks } from "../markdown/patch.ts";
 import { diff, type Hunk } from "./diff.ts";
 
 /** Above this many candidate pairs, the changed children of a block are replaced, not matched. */
@@ -77,18 +78,16 @@ function replace(tr: Transform, from: number, to: number, content: Fragment): bo
 const MAX_EDITS = 200;
 
 /**
- * Each position of inline content as reading compares it: a character with the kinds of its
- * marks (not their attributes, which hold how a span was written), or a leaf. Null when the
- * content holds an inline node with content.
+ * Each position of inline content: a character, without its marks (`copyMarks` gives the text
+ * its new ones), or a leaf. Null when the content holds an inline node with content.
  */
 function units(content: Fragment): string[] | null {
   const found: string[] = [];
   let flat = true;
   content.forEach((child) => {
     if (child.isText) {
-      const marks = child.marks.map((mark) => mark.type.name).join(" ");
       const text = child.text as string;
-      for (let i = 0; i < text.length; i++) found.push(`${text[i]}\u0000${marks}`);
+      for (let i = 0; i < text.length; i++) found.push(text[i] as string);
     } else if (child.isLeaf) found.push(`\u0001${JSON.stringify(child.toJSON())}`);
     else flat = false;
   });
@@ -113,7 +112,9 @@ function copyMarks(tr: Transform, start: number, content: Fragment) {
 
 /**
  * Replace only the inline content that differs, each changed run on its own, so the text
- * around and between the changes keeps its positions.
+ * around and between the changes keeps its positions. A run is inserted before the old one is
+ * deleted: a range of the history that was exactly the old run then maps to nothing, rather
+ * than to new text an undo would delete.
  */
 function morphInline(tr: Transform, start: number, a: Fragment, b: Fragment): boolean {
   const from = a.findDiffStart(b);
@@ -129,18 +130,37 @@ function morphInline(tr: Transform, start: number, a: Fragment, b: Fragment): bo
   for (let i = hunks.length - 1; i >= 0; i--) {
     const [oldFrom, oldTo, newFrom, newTo] = hunks[i] as Hunk;
     const content = b.cut(from + newFrom, from + newTo);
-    if (!replace(tr, start + from + oldFrom, start + from + oldTo, content)) return false;
+    const at = start + from + oldFrom;
+    if (content.size && !replace(tr, at, at, content)) return false;
+    const end = start + from + oldTo + content.size;
+    if (oldTo > oldFrom && !replace(tr, at + content.size, end, Fragment.empty)) return false;
   }
   copyMarks(tr, start + from, b.cut(from, endB));
   return true;
 }
 
-function morphNode(tr: Transform, pos: number, a: Node, b: Node): boolean {
-  if (a.eq(b)) return true;
-  if (!morphable(a, b)) return replace(tr, pos, pos + a.nodeSize, Fragment.from(b));
+/** A transform and the blocks it keeps, to bind to the records of the new text they stand for. */
+export interface Morph {
+  tr: Transform;
+  source: SourceMap;
+  bindings: Bindings;
+}
+
+/** Whether the parent of the node at `pos` takes a `b` in its place. */
+function fits(tr: Transform, pos: number, a: Node, b: Node): boolean {
+  if (a.type === b.type) return true;
+  const $pos = tr.doc.resolve(pos);
+  return $pos.parent.canReplaceWith($pos.index(), $pos.index() + 1, b.type);
+}
+
+function morphNode(m: Morph, pos: number, a: Node, b: Node): boolean {
+  const { tr } = m;
+  if (a.eq(b) || (equalIgnoringSids(a, b) && pairBlocks(a, b, m.source, m.bindings))) return true;
+  if (!morphable(a, b) || !fits(tr, pos, a, b))
+    return replace(tr, pos, pos + a.nodeSize, Fragment.from(b));
   const inner = a.isTextblock
     ? morphInline(tr, pos + 1, a.content, b.content)
-    : morphContent(tr, pos + 1, a.content, b.content);
+    : morphContent(m, pos + 1, a.content, b.content);
   if (!inner) return false;
   if (a.type !== b.type) tr.setNodeMarkup(pos, b.type, b.attrs);
   else
@@ -152,10 +172,11 @@ function morphNode(tr: Transform, pos: number, a: Node, b: Node): boolean {
 
 /**
  * Turn the children `a`, which start at `start` in `tr.doc`, into `b`, changing as little as
- * differs, last to first so that the positions still to visit do not move. False when a step
- * could not be made.
+ * differs, last to first so that the positions still to visit do not move. Blocks equal but for
+ * their ids keep them, and are added to `bindings`. False when a step could not be made.
  */
-export function morphContent(tr: Transform, start: number, a: Fragment, b: Fragment): boolean {
+export function morphContent(m: Morph, start: number, a: Fragment, b: Fragment): boolean {
+  const { tr } = m;
   const oldAt = offsets(a, start);
   const newAt = offsets(b, 0);
   let i = a.childCount;
@@ -165,7 +186,7 @@ export function morphContent(tr: Transform, start: number, a: Fragment, b: Fragm
     const [pi, pj] = pairs[k - 1] ?? [-1, -1];
     const gap = pi + 1 < i || pj + 1 < j;
     if (gap && !replace(tr, oldAt(pi + 1), oldAt(i), b.cut(newAt(pj + 1), newAt(j)))) return false;
-    if (k > 0 && !morphNode(tr, oldAt(pi), a.child(pi), b.child(pj))) return false;
+    if (k > 0 && !morphNode(m, oldAt(pi), a.child(pi), b.child(pj))) return false;
     i = pi;
     j = pj;
   }

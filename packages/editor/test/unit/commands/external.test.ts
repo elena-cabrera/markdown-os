@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { externalChange } from "../../../src/session/external.ts";
 import { Headless } from "./headless.ts";
 
 /** Puts the caret after `at`, applies `disk`, types `typed` and returns the save. */
@@ -68,6 +69,20 @@ describe("a change on disk keeps the caret at its place in the text", () => {
     expect(typeAfterChange(text, at, disk, "X")).toBe(disk.replace(at, `${at}X`));
   });
 
+  const sentence = "The meeting moved to Thursday at noon, please update calendars.";
+  it.each([
+    ["made bold", `Intro. ${sentence} End.\n`, `Intro. **${sentence}** End.\n`, "Thursday"],
+    ["made plain", `Intro. **${sentence}** End.\n`, `Intro. ${sentence} End.\n`, "Thursday"],
+    [
+      "made italic in a list item",
+      "- The meeting moved to Thursday at noon\n",
+      "- The meeting moved to *Thursday at noon*\n",
+      "Thurs",
+    ],
+  ])("when only the formatting of its text changed: %s", (_kind, text, disk, at) => {
+    expect(typeAfterChange(text, at, disk, "!")).toBe(disk.replace(at, `${at}!`));
+  });
+
   it("keeps undo of typing inside an inline code span that changed on disk", () => {
     const ed = new Headless("Call `render()` now.\n");
     ed.select(ed.find("render"));
@@ -79,6 +94,67 @@ describe("a change on disk keeps the caret at its place in the text", () => {
     ed.redo();
     ed.redo();
     expect(ed.save()).toBe("Calls `renderQQ()` now.\n");
+  });
+
+  it("when its text moved to a new block made from the end of its paragraph", () => {
+    const out = typeAfterChange(
+      "Alpha beta. The caret sits here today.\n",
+      "sits",
+      "Alpha beta.\n\n- The caret sits here today.\n",
+      "!",
+    );
+    expect(out).toBe("Alpha beta.\n\n- The caret sits! here today.\n");
+  });
+
+  it.each([
+    ["a list item", "- the cat\n- dog there\n", "th", "- to cat\n- dog there\n", 0],
+    [
+      "the second list item",
+      "- build it\n- hello world\n",
+      "hello wor",
+      "- build it\n- hello there\n",
+      1,
+    ],
+    [
+      "a table cell",
+      "| a | b |\n|---|---|\n| the cat | x |\n| dog there | y |\n",
+      "th",
+      "| a | b |\n|---|---|\n| to cat | x |\n| dog there | y |\n",
+      2,
+    ],
+    [
+      "a paragraph",
+      "Old text here.\n\nsee hello world\n\nhello wor\n",
+      "see hello wor",
+      "Old text here.\n\nsee hello there\n\nhello wor\n",
+      2,
+    ],
+  ])("in %s whose word under the caret changed", (_kind, text, at, disk, line) => {
+    const typed = typeAfterChange(text, at, disk, "!").split("\n");
+    expect(typed.findIndex((l) => l.includes("!"))).toBe(line);
+    expect(typed.join("\n").replace("!", "")).toBe(disk);
+  });
+
+  it("beside the word it was in, not at the same letters of another word", () => {
+    const out = typeAfterChange(
+      "- the cat sat on the mat\n",
+      "the m",
+      "- the cat sat on the rug\n",
+      "!",
+    );
+    expect(out).toMatch(/^- the cat sat on the (!rug|rug!)\n$/);
+  });
+
+  it("never lets undo of typing delete text that came from disk", () => {
+    const ed = new Headless("Para with [link](http://x.com) and `code` here.\n");
+    ed.select(ed.find("co"));
+    ed.type("Q");
+    const disk = "Para with [li`nk](http://x.com) and `coQde` here.\n";
+    ed.external(disk);
+    ed.undo();
+    expect([disk, disk.replace("Q", "")]).toContain(ed.save());
+    ed.redo();
+    expect(ed.save()).toBe(disk);
   });
 
   it("when blocks were added before the caret's paragraph in the same change", () => {
@@ -153,5 +229,43 @@ describe("a change on disk keeps the caret at its place in the text", () => {
     expect(ed.save()).toBe(disk);
     ed.type("!");
     expect(ed.save()).toBe(typed);
+  });
+
+  it.each([
+    ["a list item made a heading", "- item\n", "- # item\n"],
+    ["a quoted list item made a heading", "> - item\n", "> - ## item\n"],
+    [
+      "the first of two list items made a heading",
+      "- alpha beta item\n- two\n",
+      "- ## alpha beta item\n- two\n",
+    ],
+    ["a list item after a paragraph made a heading", "text\n\n- item\n", "text\n\n- # item\n"],
+    ["a heading in a list item made text", "- # item\n", "- item\n"],
+  ])("with %s, serializes to the new text", (_kind, text, disk) => {
+    const ed = new Headless(text);
+    ed.select(ed.find("it"));
+    ed.external(disk);
+    expect(ed.save()).toBe(disk);
+  });
+});
+
+describe("a change on disk to one line of a long block", () => {
+  const lines = (count: number, line: (i: number) => string) =>
+    Array.from({ length: count }, (_, i) => line(i)).join("");
+  it.each([
+    ["list", lines(3000, (i) => `- item ${i} text\n`)],
+    ["quote", lines(3000, (i) => `> para ${i} text\n>\n`)],
+    ["table", `| a | b |\n|---|---|\n${lines(3000, (i) => `| item ${i} text | x |\n`)}`],
+    ["nested list", `- top\n${lines(3000, (i) => `  - item ${i} text\n`)}`],
+  ])("in a %s takes a few steps, not one for each line", (_kind, text) => {
+    const disk = text.replace(" 2990 text", " 2990 TEXT");
+    const ed = new Headless(text);
+    ed.select(ed.find("2995"));
+    const tr = externalChange(ed.state, disk);
+    expect(tr.steps.length).toBeLessThan(10);
+    ed.dispatch(tr);
+    expect(ed.save()).toBe(disk);
+    ed.type("!");
+    expect(ed.save()).toBe(disk.replace(" 2995", " 2995!"));
   });
 });

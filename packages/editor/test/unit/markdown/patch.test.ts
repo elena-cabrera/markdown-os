@@ -78,4 +78,29 @@ describe("patchFromText", () => {
     const next = apply(twice, patch);
     expect(serializeMarkdown(next, patch.source)).toBe("a\n\na\n\nb\n");
   });
+
+  it("takes time in proportion to the blocks kept, not to their square", () => {
+    const text = (blocks: number) =>
+      Array.from(
+        { length: blocks },
+        (_, i) => `## Part ${i}\n\nText of part ${i} has words.\n`,
+      ).join("\n");
+    const sizes = [500, 4000].map((blocks) => {
+      const before = text(blocks);
+      const middle = `Text of part ${blocks / 2} has`;
+      return { doc: parseMarkdown(before).doc, after: before.replace(middle, `${middle} more`) };
+    });
+    const best = sizes.map(() => Infinity);
+    // The fastest of several runs taken in turns: a busy machine only makes runs slower.
+    for (let run = 0; run < 6; run++) {
+      sizes.forEach(({ doc, after }, i) => {
+        const start = performance.now();
+        patchFromText(doc, after);
+        best[i] = Math.min(best[i] as number, performance.now() - start);
+      });
+    }
+    const [short, long] = best as [number, number];
+    // Eight times the blocks: about 8, and 64 if it grew with the square.
+    expect(long / short).toBeLessThan(28);
+  });
 });

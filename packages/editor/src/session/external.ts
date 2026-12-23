@@ -22,7 +22,8 @@ export function externalChange(state: EditorState, text: string): Transaction {
     let to = from;
     for (let i = patch.from; i < patch.to; i++) to += doc.child(i).nodeSize;
     const nodes = Fragment.from(patch.nodes);
-    if (!deferredIfLoaded()?.fineChange(tr, doc, from, to, nodes)) tr.replaceWith(from, to, nodes);
+    if (!deferredIfLoaded()?.fineChange(tr, doc, from, to, nodes, patch.source))
+      tr.replaceWith(from, to, nodes);
   }
   return setSource(tr, patch.source);
 }

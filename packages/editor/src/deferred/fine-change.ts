@@ -1,7 +1,9 @@
-import { type Fragment, type Node, Slice } from "prosemirror-model";
+import type { Fragment, Node } from "prosemirror-model";
 import { Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { Transform } from "prosemirror-transform";
-import { morphContent } from "./morph.ts";
+import type { SourceMap } from "../markdown/index.ts";
+import { bindBlocks, equalIgnoringSids } from "../markdown/patch.ts";
+import { type Morph, morphContent } from "./morph.ts";
 
 /** Text of a textblock with one character for each inline leaf, so offsets are positions. */
 function blockText(block: Node): string {
@@ -11,57 +13,119 @@ function blockText(block: Node): string {
 /** Up to this many characters on each side of the caret find its place in moved text. */
 const CONTEXT = 16;
 
-/**
- * Where the text around `pos` in `before` is in `[from, to)` of `doc`: both sides of it, else
- * the side before, else the side after. Null when it is not there.
- */
-function sameTextAt(before: Node, pos: number, doc: Node, from: number, to: number) {
-  const $pos = before.resolve(pos);
+/** The text on each side of `pos` in its textblock. */
+function sides(doc: Node, pos: number): [left: string, right: string] {
+  const $pos = doc.resolve(pos);
   const text = blockText($pos.parent);
   const offset = $pos.parentOffset;
-  const left = text.slice(Math.max(0, offset - CONTEXT), offset);
-  const right = text.slice(offset, offset + CONTEXT);
-  const tries: [string, number][] = [
-    [left + right, left.length],
-    [left, left.length],
-    [right, 0],
-  ];
-  for (const [needle, caret] of tries) {
+  return [text.slice(Math.max(0, offset - CONTEXT), offset), text.slice(offset, offset + CONTEXT)];
+}
+
+type Needle = [text: string, caret: number];
+
+/**
+ * Where the first of `needles` found in a textblock of `[from, to)` of `doc` puts the caret.
+ * With `once`, null when that needle is found more than once.
+ */
+function textAt(doc: Node, from: number, to: number, needles: Needle[], once = false) {
+  for (const [needle, caret] of needles) {
     if (!needle) continue;
-    let found: number | null = null;
+    const found: number[] = [];
     doc.nodesBetween(from, to, (node, at) => {
-      if (found !== null) return false;
+      if (found.length > (once ? 1 : 0)) return false;
       if (!node.isTextblock) return true;
-      const index = blockText(node).indexOf(needle);
-      if (index >= 0) found = at + 1 + index + caret;
+      const text = blockText(node);
+      for (
+        let i = text.indexOf(needle);
+        i >= 0 && found.length < 2;
+        i = text.indexOf(needle, i + 1)
+      )
+        found.push(at + 1 + i + caret);
       return false;
     });
-    if (found !== null) return found;
+    if (found.length) return once && found.length > 1 ? null : (found[0] as number);
   }
   return null;
+}
+
+/** Least text on each side of a caret that can place it outside its own block. */
+const SIDE = 8;
+
+/** The text on both sides of a caret, from the most to the least of it. */
+function bothSides(left: string, right: string): Needle[] {
+  if (!left || !right) return [];
+  const needles: Needle[] = [[left + right, left.length]];
+  for (let k = Math.max(left.length, right.length) - 1; k >= SIDE; k--) {
+    const l = left.slice(-k);
+    needles.push([l + right.slice(0, k), l.length]);
+  }
+  return needles;
+}
+
+/** Whether the text on one side of a caret, or around an empty block, is still beside it. */
+function keepsSide([left, right]: [string, string], [newLeft, newRight]: [string, string]) {
+  if (!left && !right) return true;
+  return (!!left && newLeft.endsWith(left)) || (!!right && newRight.startsWith(right));
 }
 
 /**
  * Where a caret at `pos` in `before` goes after `tr`, which rewrote `[from, to)` of the new
  * document: the same place in the text when that text is still there, else the nearest place
- * in the block that took the place of its own.
+ * in the block that took the place of its own. It leaves its block only for a place with text
+ * on both sides of it.
  */
 function caretAfter(tr: Transaction, before: Node, pos: number, from: number, to: number): number {
   const start = tr.mapping.map(pos, -1);
-  const end = tr.mapping.map(pos, 1);
   const $start = tr.doc.resolve(start);
-  if ($start.parent.inlineContent) return start;
-  const moved = sameTextAt(before, pos, tr.doc, from, to);
+  const near = sides(before, pos);
+  const [left, right] = near;
+  if ($start.parent.inlineContent) {
+    if (keepsSide(near, sides(tr.doc, start))) return start;
+    const both = bothSides(left, right);
+    return (
+      textAt(tr.doc, $start.before(), $start.after(), both) ??
+      textAt(tr.doc, from, to, both, true) ??
+      start
+    );
+  }
+  const moved = textAt(tr.doc, from, to, [
+    [left + right, left.length],
+    [left, left.length],
+    [right, 0],
+  ]);
   if (moved !== null) return moved;
   const inside = Selection.findFrom($start, 1, true);
-  if (inside && inside.from <= end) return inside.from;
+  if (inside && inside.from <= tr.mapping.map(pos, 1)) return inside.from;
   return Selection.near($start, -1).from;
 }
 
+/** Whether `[from, from + nodes.size)` of `doc` is `nodes` but for ids of blocks it kept. */
+function holds(doc: Node, from: number, nodes: Fragment): boolean {
+  const content = doc.slice(from, from + nodes.size).content;
+  if (content.childCount !== nodes.childCount) return false;
+  for (let i = 0; i < nodes.childCount; i++)
+    if (!equalIgnoringSids(content.child(i), nodes.child(i))) return false;
+  return true;
+}
+
+function morphed(m: Morph, before: Node, from: number, to: number, nodes: Fragment): boolean {
+  const size = before.content.size - (to - from) + nodes.size;
+  try {
+    return (
+      morphContent(m, from, before.slice(from, to).content, nodes) &&
+      m.tr.doc.content.size === size &&
+      holds(m.tr.doc, from, nodes)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Turn `[from, to)` of `tr.doc`, whose blocks were `before`'s, into `nodes`, changing only what
- * differs inside the blocks, and keep a text selection at its place in the text. False, with
- * `tr` untouched, when the result would not be exactly `nodes`.
+ * Turn `[from, to)` of `tr.doc`, whose blocks were `before`'s, into `nodes`, parsed into
+ * `source`, changing only what differs inside the blocks, and keep a text selection at its
+ * place in the text. The blocks kept are bound to `source`. False, with `tr` and `source`
+ * untouched, when the result would not be `nodes`.
  */
 export function fineChange(
   tr: Transaction,
@@ -69,14 +133,13 @@ export function fineChange(
   from: number,
   to: number,
   nodes: Fragment,
+  source: SourceMap,
 ): boolean {
-  const fine = new Transform(tr.doc);
-  const morphed =
-    morphContent(fine, from, before.slice(from, to).content, nodes) &&
-    fine.doc.eq(tr.doc.replace(from, to, new Slice(nodes, 0, 0)));
-  if (!morphed) return false;
+  const m: Morph = { tr: new Transform(tr.doc), source, bindings: new Map() };
+  if (!morphed(m, before, from, to, nodes)) return false;
+  bindBlocks(source, m.bindings);
   const { selection } = tr;
-  for (const step of fine.steps) tr.step(step);
+  for (const step of m.tr.steps) tr.step(step);
   if (selection instanceof TextSelection) {
     const place = (pos: number) => caretAfter(tr, before, pos, from, from + nodes.size);
     const anchor = tr.doc.resolve(place(selection.anchor));
