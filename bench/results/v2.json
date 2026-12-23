@@ -242,10 +242,10 @@
     "bytesAtLoad": {
       "js": {
         "requests": 11,
-        "transfer": 217245,
-        "decoded": 624306,
-        "gzip9": 214007,
-        "brotli": 186522
+        "transfer": 217533,
+        "decoded": 625276,
+        "gzip9": 214274,
+        "brotli": 186738
       },
       "css": {
         "requests": 1,
@@ -483,10 +483,10 @@
     "bytesAtLoad": {
       "js": {
         "requests": 11,
-        "transfer": 217245,
-        "decoded": 624306,
-        "gzip9": 214007,
-        "brotli": 186522
+        "transfer": 217533,
+        "decoded": 625276,
+        "gzip9": 214274,
+        "brotli": 186738
       },
       "css": {
         "requests": 1,
