@@ -24,9 +24,9 @@ function long(count: number, tag = "a"): string {
 const hidden = (harness: Harness) => harness.dom().querySelectorAll(":scope > .md-deferred").length;
 const shown = (harness: Harness) => harness.dom().childElementCount - hidden(harness);
 
-/** Whether `element` is inside the scroll container's visible box. */
-function inView(harness: Harness, element: Element): boolean {
-  const box = element.getBoundingClientRect();
+/** Whether `content` is inside the scroll container's visible box. */
+function inView(harness: Harness, content: Element | Range): boolean {
+  const box = content.getBoundingClientRect();
   const view = harness.mount.getBoundingClientRect();
   return box.height > 0 && box.top >= view.top && box.bottom <= view.bottom;
 }
@@ -102,7 +102,10 @@ describe.runIf(webkit)("a long document laid out a part at a time", () => {
     await userEvent.keyboard(isMac ? "{Meta>}{ArrowDown}{/Meta}" : "{Control>}{End}{/Control}");
     expect(hidden(h)).toBe(0);
     const harness = h;
-    await expect.poll(() => inView(harness, lastParagraph(harness))).toBe(true);
+    // Its text: the browser reveals the caret, and the font decides how far the line sticks out.
+    const text = document.createRange();
+    text.selectNodeContents(lastParagraph(harness));
+    await expect.poll(() => inView(harness, text)).toBe(true);
   });
 
   it("lays out and shows the middle when the scrollbar is dragged into the part not laid out", async () => {
