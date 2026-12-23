@@ -29,6 +29,7 @@ each keystroke converts the whole page back to markdown, twice.
 | PDF | Vector output from the system webview instead of page screenshots |
 | Site | Static, prebuilt, no client-side GitHub API calls |
 | Signing | Ad-hoc on macOS, unsigned on Windows until there are certificates. The downloads page explains the first launch |
+| Updates | The Tauri updater, from GitHub releases, signed with the project's own key (no certificate needed). Installed only when the user clicks "Update and restart" |
 
 ## Behaviour that differs from v1 on purpose
 

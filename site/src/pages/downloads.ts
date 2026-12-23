@@ -101,6 +101,7 @@ ${latestBlock(latest, older)}
 <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>. Under Security, next to the message about Markdown-OS, click <strong>Open Anyway</strong>. The button stays for about an hour after the first attempt.</li>
 <li>Confirm when macOS asks again, with Touch ID or your password. From then on the app opens normally.</li>
 </ol>
+<p>Later versions install from the app itself, with <strong>Update and restart</strong>, and open without these steps.</p>
 <p>If you prefer Terminal, this does the same:</p>
 <code class="cmd">xattr -dr com.apple.quarantine /Applications/Markdown-OS.app</code>
 <h3>Windows</h3>

@@ -36,6 +36,8 @@ jobs:
       - run: pnpm exec biome ci --error-on-warnings .
       - run: pnpm exec tsc --noEmit
       - run: pnpm test:unit --exclude "$TIMING_TESTS"
+      # The release scripts: signing and checking update packages with a throwaway key.
+      - run: node --test "scripts/*.test.ts"
 
   browser:
     name: Browser tests (Chromium, WebKit)
@@ -124,7 +126,8 @@ jobs:
   desktop:
     name: Desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The installers, then the release builds of the update test.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -134,11 +137,13 @@ jobs:
           - os: macos-26-intel
             rust-targets: aarch64-apple-darwin x86_64-apple-darwin
             build-args: --target universal-apple-darwin
-            installer: markdown-os-macos-universal.dmg
+            installers: |
+              dist/installers/markdown-os-macos-universal.dmg
+              dist/installers/markdown-os-macos-universal.app.tar.gz
           - os: windows-2025
             rust-targets: x86_64-pc-windows-msvc
             build-args: ""
-            installer: markdown-os-windows-x64-setup.exe
+            installers: dist/installers/markdown-os-windows-x64-setup.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -148,17 +153,34 @@ jobs:
         continue-on-error: true
       - name: Build the installer
         run: pnpm build:desktop ${{ matrix.build-args }}
-      - name: Check the release build and name the installer
+      - name: Check the release build, name the installer and pack the macOS update
         run: node scripts/desktop-release.ts ${{ matrix.build-args }}
-      - name: Smoke tests against the app built with its test hooks
+      - name: Smoke and update tests against the app built with its test hooks
         run: pnpm test:desktop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ runner.os }}
-          path: dist/installers/${{ matrix.installer }}
+          path: ${{ matrix.installers }}
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  updates:
+    name: Update manifest with a throwaway key
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installer-*
+          path: release
+          merge-multiple: true
+      # The release's signing step, on the packages this run built, so a release is not the
+      # first time it runs.
+      - run: node scripts/update-rehearsal.ts release
 
   wheels:
     name: Python wheels
@@ -167,7 +189,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [checks, browser, e2e, site, rust, desktop, wheels]
+    needs: [checks, browser, e2e, site, rust, desktop, updates, wheels]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

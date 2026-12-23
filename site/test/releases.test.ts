@@ -55,6 +55,20 @@ test("a published release with stable asset names uses the /download redirects",
   ]);
 });
 
+test("the updater's assets are not offered as installers", () => {
+  const current = release("2.0.0", [
+    "SHA256SUMS",
+    "latest.json",
+    "markdown-os-macos-universal.app.tar.gz",
+    "markdown-os-macos-universal.dmg",
+    "markdown-os-windows-x64-setup.exe",
+  ]);
+  assert.deepEqual(
+    installers(current).map(({ os, asset }) => `${os}:${asset.name}`),
+    ["mac:markdown-os-macos-universal.dmg", "windows:markdown-os-windows-x64-setup.exe"],
+  );
+});
+
 test("a published release missing an installer offers only what it has", () => {
   const current = release("2.0.0", ["markdown-os-macos-universal.dmg"]);
   assert.deepEqual(landingDownloads([current], "2.0.0"), [{ os: "mac", href: "/download/mac" }]);

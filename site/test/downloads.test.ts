@@ -27,3 +27,17 @@ test("a release with both installers shows no notice", () => {
   const page = downloads(site, snapshot.slice(1));
   assert.doesNotMatch(page, /has no (macOS|Windows) installer/);
 });
+
+test("the updater's assets are not listed", () => {
+  const assets = [
+    "SHA256SUMS",
+    "latest.json",
+    "markdown-os-macos-universal.app.tar.gz",
+    "markdown-os-macos-universal.dmg",
+    "markdown-os-windows-x64-setup.exe",
+  ].map((name) => ({ name, size: 1, sha256: null, url: `https://example.test/${name}` }));
+  const latest = { version: "2.0.0", date: "2026-12-23", url: "https://example.test", assets };
+  const page = downloads(site, [latest, ...snapshot]);
+  assert.doesNotMatch(page, /latest\.json|\.app\.tar\.gz/);
+  assert.match(page, /markdown-os-macos-universal\.dmg/);
+});

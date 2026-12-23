@@ -20,8 +20,19 @@ themes, autosave and PDF export.
 
 Every release, with checksums (`SHA256SUMS`), is on the
 [downloads page](https://markdown-os.elenacabrera.xyz/downloads) and on
-[GitHub Releases](https://github.com/elena-cabrera/markdown-os/releases). The app tells you when a
-new version is out; it does not update itself.
+[GitHub Releases](https://github.com/elena-cabrera/markdown-os/releases).
+
+### Updates
+
+When a new version is out, the desktop app says so and offers **Update and restart**. It saves
+your open documents, installs the new version and reopens where you were. Nothing is installed
+until you click it. Each update is signed, and the app refuses one that is not signed by this
+project.
+
+On macOS, keep the app in Applications (or another folder), not running from the disk image. If
+it is in a folder your account cannot change, macOS asks for an administrator's password. Until the
+app is signed by Apple, macOS may also ask again for access to Documents, Desktop or Downloads
+after an update. On Windows, the app downloads the new installer and starts it itself.
 
 ### First launch
 
@@ -31,8 +42,8 @@ first launch.
 **macOS.** Open the DMG and drag Markdown-OS to Applications, then open it. macOS says it could
 not verify the app; click **Done**. Open **System Settings > Privacy & Security**, find
 "Markdown-OS was blocked" under Security, click **Open Anyway**, confirm with Touch ID or your
-password, and click **Open**. From then on it opens normally. (Right-click > Open no longer
-skips this step on current macOS.)
+password, and click **Open**. From then on it opens normally, also after updates installed from
+the app. (Right-click > Open no longer skips this step on current macOS.)
 
 **Windows.** SmartScreen shows "Windows protected your PC": click **More info**, then
 **Run anyway**. On a PC with Smart App Control turned on, Windows blocks unsigned apps with no

@@ -38,8 +38,10 @@ new; your files, the features and the shortcuts stay the same.
 - **Windows: uninstall the old app by hand.** Version 2 is a different installer and does not
   replace the Electron-based 1.x app. Remove "Markdown-OS" 1.x in Settings > Apps > Installed
   apps, then run `markdown-os-windows-x64-setup.exe`.
-- **No automatic updater.** The app tells you when a new version is out; download and install it
-  yourself from the downloads page.
+- **Updates from the app.** When a new version is out, the app offers **Update and restart**: it
+  saves your open documents, installs the new version and reopens where you were. Nothing is
+  installed until you click it. This starts with 2.0: to get 2.0 itself, download it once from
+  the downloads page.
 - **macOS 11 Big Sur or later** is required, on Apple silicon or Intel (one universal app).
   Windows 10 or 11, 64-bit, with the WebView2 runtime, which the installer adds if it is missing.
 - Builds are still not signed by Apple or Microsoft, so the first launch needs a few extra steps.
