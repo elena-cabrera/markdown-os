@@ -12,6 +12,7 @@ use tauri::{AppHandle, Manager};
 use crate::events::{Events, ShellEvent};
 use crate::session::{self, Opened};
 use crate::shell::Shell;
+use crate::update;
 use crate::window;
 
 /// Opens the launch workspace on its own thread, so the disk work overlaps with the start of
@@ -95,8 +96,12 @@ pub fn opened(app: &AppHandle, urls: &[url::Url]) {
     window::reveal(app);
 }
 
-/// The page saves what it has, then opens `path`.
+/// The page saves what it has, then opens `path`. While an update installs, the new version
+/// opens it instead.
 fn open_later(app: &AppHandle, path: &Path) {
+    if update::hold_open(app, path) {
+        return;
+    }
     let path = path.to_string_lossy().into_owned();
     app.state::<Shell>()
         .events()

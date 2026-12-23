@@ -14,6 +14,7 @@ use crate::dropped;
 use crate::ipc_body;
 use crate::menu::{self, UndoState};
 use crate::shell::Shell;
+use crate::update::{self, InstallRequest};
 use crate::{dialogs, lifecycle, pdf, window};
 
 /// Also listed in build.rs: commands not listed there cannot be called by the page.
@@ -40,6 +41,9 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<Wry>) -> bool + Send + Sync + 'st
         context_menu,
         undo_state,
         window_theme,
+        can_update,
+        download_update,
+        install_update,
     ]
 }
 
@@ -200,4 +204,32 @@ fn window_theme(window: WebviewWindow, dark: Option<bool>) {
 #[tauri::command]
 fn undo_state(app: AppHandle, state: UndoState) {
     menu::set_undo_state(&app, state);
+}
+
+/// Whether this copy can replace itself with a new version.
+#[tauri::command]
+fn can_update() -> bool {
+    update::can_install()
+}
+
+/// Downloads and verifies the newest version. `progress` gets the percentage done, or null.
+#[tauri::command]
+async fn download_update(app: AppHandle, progress: Channel<Option<u8>>) -> Result<()> {
+    update::download(&app, progress)
+        .await
+        .map_err(|message| update_failed("download", message))
+}
+
+/// Installs the downloaded version and restarts into it. Returns only when nothing was
+/// installed, or while the app quits.
+#[tauri::command]
+async fn install_update(app: AppHandle, reopen: InstallRequest) -> Result<()> {
+    update::install(app, reopen)
+        .await
+        .map_err(|message| update_failed("install", message))
+}
+
+fn update_failed(step: &str, message: String) -> Error {
+    eprintln!("markdown-os: update {step} failed: {message}");
+    Error::new(ErrorCode::Io, message)
 }

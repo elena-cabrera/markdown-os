@@ -20,6 +20,7 @@ import {
   type Platform,
   PlatformError,
   type PlatformEvent,
+  type Reopen,
   type Workspace as WorkspaceInfo,
 } from "../platform/types.ts";
 import { OpenDoc } from "./open-doc.ts";
@@ -105,6 +106,13 @@ export class Workspace {
   private imageCounter = 0;
   /** Workspace switches run one after another: several files opened at once arrive together. */
   private switching: Promise<void> = Promise.resolve();
+  /** Counts the user's edits to any document. */
+  edits = 0;
+  /** See `hold`. */
+  private held = false;
+  private heldOpen: string | null = null;
+  /** Images being stored; each lands in its document once stored. */
+  private readonly uploads = new Set<Promise<string>>();
 
   constructor(private readonly deps: WorkspaceDeps) {
     this.status = deps.status;
@@ -141,7 +149,12 @@ export class Workspace {
     });
 
     const first = this.firstPath(boot, files);
-    if (first) {
+    const reopened = (boot.tabs ?? []).filter((path) => files.includes(path));
+    if (reopened.length > 0) {
+      for (const path of reopened) await this.open(path);
+      const active = boot.active ? this.find(boot.active) : undefined;
+      if (active) await this.activate(active);
+    } else if (first) {
       await this.open(first, boot.doc?.path === first ? boot.doc : undefined);
     } else {
       this.showNothing();
@@ -276,6 +289,7 @@ export class Workspace {
     if (this.applyingExternal) return;
     const doc = this.tabs.value.find((tab) => tab.session === session);
     if (!doc) return;
+    this.edits++;
     doc.refreshDirty();
     if (!doc.dirty.value) return;
     doc.saver.edited();
@@ -386,8 +400,57 @@ export class Workspace {
 
   /** Save, or let the user give up unsaved edits. Resolves false when the user stays. */
   async leave(): Promise<boolean> {
-    if (await this.flushAll()) return true;
-    return this.deps.prompts.leaveUnsaved();
+    for (;;) {
+      const edits = this.edits;
+      if (await this.flushAll()) return true;
+      // Edited while saving: save that too rather than call it a failure.
+      if (this.edits === edits) return this.deps.prompts.leaveUnsaved();
+    }
+  }
+
+  /** Resolves once no image is being stored, and each stored one is in its document. */
+  async settled(): Promise<void> {
+    do {
+      await Promise.allSettled(this.uploads);
+      // The editor inserts an image, and starts storing the next, after the stored one resolves.
+      await new Promise((resolve) => setTimeout(resolve));
+    } while (this.uploads.size > 0);
+  }
+
+  /**
+   * Runs `task` with the workspace held as it is, after any switch under way. Meanwhile menu
+   * commands are ignored, and a file or folder the OS asks to open waits: `reopen` names it,
+   * and it opens once the task is over.
+   */
+  async hold<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.switching.then(async () => {
+      this.held = true;
+      try {
+        return await task();
+      } finally {
+        this.held = false;
+      }
+    });
+    this.switching = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await run;
+    } finally {
+      const opened = this.heldOpen;
+      this.heldOpen = null;
+      if (opened) void this.handleEvent({ type: "open-path", path: opened });
+    }
+  }
+
+  /** What to open again after a restart: this folder's tabs, or what the OS asked for meanwhile. */
+  reopen(): Reopen {
+    return {
+      open: this.heldOpen,
+      tabs: this.hasTabs.value ? this.tabs.value.map((doc) => doc.path.value) : [],
+      active: this.active.value?.path.value ?? null,
+    };
   }
 
   /** Close this workspace and load the one `next` returns (null: stay). */
@@ -430,12 +493,16 @@ export class Workspace {
         this.deps.platform.finishClose?.(await this.leave());
         break;
       case "open-path": {
+        if (this.held) {
+          this.heldOpen = event.path;
+          break;
+        }
         const { openPath } = this.deps.platform;
         if (openPath) await this.switchTo(() => openPath(event.path));
         break;
       }
       case "menu":
-        await this.onMenu(event.command);
+        if (!this.held) await this.onMenu(event.command);
         break;
     }
   }
@@ -646,7 +713,15 @@ export class Workspace {
   }
 
   /** EditorHost.saveImage for the active document. */
-  async saveImage(file: File): Promise<string> {
+  saveImage(file: File): Promise<string> {
+    const upload = this.storeImage(file);
+    this.uploads.add(upload);
+    const done = () => this.uploads.delete(upload);
+    upload.then(done, done);
+    return upload;
+  }
+
+  private async storeImage(file: File): Promise<string> {
     const doc = this.active.value;
     if (!doc) throw new Error("No document is open.");
     this.status.saving("Uploading image...");

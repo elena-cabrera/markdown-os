@@ -1,6 +1,6 @@
 //! State shared by commands, menus and window events.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -82,6 +82,14 @@ impl Shell {
             .as_ref()
             .map(|session| Arc::clone(&session.workspace))
             .ok_or_else(|| Error::new(ErrorCode::Unsupported, "No file or folder is open."))
+    }
+
+    /// The open file or folder.
+    pub fn location(&self) -> Option<PathBuf> {
+        lock(&self.session)
+            .as_ref()
+            .and_then(|session| session.workspace.info().location)
+            .map(PathBuf::from)
     }
 
     pub fn boot(&self) -> Boot {

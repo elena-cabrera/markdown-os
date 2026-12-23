@@ -24,6 +24,9 @@
     "allow-context-menu",
     "allow-undo-state",
     "allow-window-theme",
+    "allow-can-update",
+    "allow-download-update",
+    "allow-install-update",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }]

@@ -3,7 +3,8 @@
 //! acknowledges at once (`defer_close`), then answers with `finish_close`: quit, or stay because
 //! the user chose to keep unsaved changes. A page that does not acknowledge within
 //! [`QUIT_TIMEOUT`] is not running, and the app quits without it. On macOS closing the window only
-//! hides it, as other Mac editors do.
+//! hides it, as other Mac editors do. While an update installs, a quit waits for its outcome: the
+//! page saved before the install began.
 
 use std::sync::Mutex;
 use std::thread;
@@ -32,6 +33,8 @@ struct State {
     phase: Phase,
     /// Counts requests, so the watch of an earlier request leaves a later one alone.
     request: u64,
+    /// A quit was asked for while an update was installing.
+    quit_after_update: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -44,6 +47,8 @@ enum Phase {
     Answering,
     /// The app may quit.
     Done,
+    /// An update is installing; the app quits once it is in place.
+    Updating,
 }
 
 impl Closing {
@@ -53,6 +58,10 @@ impl Closing {
         match state.phase {
             Phase::Done => true,
             Phase::Asking | Phase::Answering => false,
+            Phase::Updating => {
+                state.quit_after_update = true;
+                false
+            }
             Phase::Open => {
                 state.phase = Phase::Asking;
                 state.request += 1;
@@ -97,6 +106,39 @@ impl Closing {
         true
     }
 
+    /// An update is about to install. False when the app is quitting already.
+    pub fn begin_update(&self) -> bool {
+        let mut state = lock(&self.state);
+        if state.phase != Phase::Open {
+            return false;
+        }
+        state.phase = Phase::Updating;
+        state.quit_after_update = false;
+        true
+    }
+
+    /// The update is in place: quit without asking the page, which saved before it began. Or
+    /// nothing was installed: a quit asked for meanwhile goes to the page now.
+    pub fn end_update(&self, app: &AppHandle, installed: bool) {
+        let mut state = lock(&self.state);
+        if state.phase != Phase::Updating {
+            return;
+        }
+        let quit_asked = std::mem::take(&mut state.quit_after_update);
+        state.phase = if installed { Phase::Done } else { Phase::Open };
+        drop(state);
+        match (installed, quit_asked) {
+            // AppKit is waiting for the answer to the quit it asked about.
+            #[cfg(target_os = "macos")]
+            (true, true) => macos::reply_terminate(true),
+            (true, _) => quit(app),
+            (false, true) => {
+                self.request(app);
+            }
+            (false, false) => {}
+        }
+    }
+
     /// The phase of `request`, or None once a later request or an answer replaced it.
     fn pending(&self, request: u64) -> Option<Phase> {
         let state = lock(&self.state);
@@ -124,6 +166,14 @@ fn watch(app: &AppHandle, request: u64) {
             Some(_) => {}
         }
     }
+}
+
+/// Quits the way the Quit menu item does (macOS) or the window's close button does (Windows).
+pub fn quit(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    macos::terminate(app);
+    #[cfg(not(target_os = "macos"))]
+    app.exit(0);
 }
 
 /// The page's answer: quit, or stay open.
@@ -207,6 +257,22 @@ pub mod macos {
             }
             _ => NSApplicationTerminateReply::TerminateNow,
         }
+    }
+
+    /// Sends `terminate:` the way the Quit menu item does: from the run loop, outside tao's event
+    /// handler and the main dispatch queue, both of which AppKit's quit sequence needs free.
+    pub fn terminate(app: &AppHandle) {
+        let _ = app.run_on_main_thread(|| {
+            let Some(mtm) = MainThreadMarker::new() else {
+                return;
+            };
+            let ns_app = NSApplication::sharedApplication(mtm);
+            let nothing: *const AnyObject = std::ptr::null();
+            // SAFETY: `terminate:` takes one object argument; nil is allowed.
+            let _: () = unsafe {
+                objc2::msg_send![&*ns_app, performSelectorOnMainThread: sel!(terminate:), withObject: nothing, waitUntilDone: false]
+            };
+        });
     }
 
     /// Replies from a fresh main-queue turn: inside one of tao's callbacks AppKit's

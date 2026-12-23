@@ -8,9 +8,13 @@ import "../../src/styles/index.css";
 
 let current: { root: HTMLElement; stop: AbortController } | null = null;
 
-/** Starts the whole shell over an in-memory folder, replacing the app of the previous test. */
+/**
+ * Starts the whole shell over an in-memory folder, replacing the app of the previous test.
+ * `setUp` adds to the platform before the app starts.
+ */
 export async function mountApp(
   files: Record<string, string>,
+  setUp: (platform: MemoryPlatform) => void = () => {},
 ): Promise<{ app: App; platform: MemoryPlatform }> {
   if (current) {
     current.stop.abort();
@@ -24,6 +28,7 @@ export async function mountApp(
   document.body.append(root);
   current = { root, stop: new AbortController() };
   const platform = new MemoryPlatform(files);
+  setUp(platform);
   const app = await startApp({ platform, createEditor, root, signal: current.stop.signal });
   return { app, platform };
 }

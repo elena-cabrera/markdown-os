@@ -36,6 +36,18 @@ export interface Boot {
   doc: Doc | null;
   appVersion: string;
   os: Os;
+  /** Desktop, after restarting into a new version: the folder's tabs that were open, in order. */
+  tabs?: string[];
+  /** With `tabs`: the one that was active. */
+  active?: string | null;
+}
+
+/** What the app opens again once it has restarted into a new version. */
+export interface Reopen {
+  /** Absolute path of a file or folder the OS asked to open meanwhile, opened instead. */
+  open: string | null;
+  tabs: string[];
+  active: string | null;
 }
 
 export type PlatformErrorCode =
@@ -121,6 +133,18 @@ export interface Platform {
   reveal?(): Promise<void>;
   /** Desktop: a newer release than the running one, or null. */
   checkForUpdate?(): Promise<{ version: string; url: string } | null>;
+  /** Desktop: whether this copy can replace itself (not when it runs from a disk image). */
+  canInstallUpdate?(): Promise<boolean>;
+  /**
+   * Desktop: downloads the newest version and checks its signature. `progress` gets the
+   * percentage done, or null when the size is unknown.
+   */
+  downloadUpdate?(progress: (percent: number | null) => void): Promise<void>;
+  /**
+   * Desktop: installs the downloaded version and restarts into it. Resolves while the app quits;
+   * rejects when nothing was installed.
+   */
+  installUpdate?(reopen: Reopen): Promise<void>;
   /** Desktop: the first frame is painted, the window can be shown. */
   ready?(): void;
   /** Desktop: the title bar is dark (true) or light (false), or follows the system (null). */

@@ -13,13 +13,15 @@ use tauri::{
 
 use crate::boot_script;
 use crate::shell::Shell;
+use crate::update::Tabs;
 
 pub const MAIN: &str = "main";
 const TITLE: &str = "Markdown-OS";
 /// If the page never says it painted (a script error), the window is shown anyway.
 const SHOW_FALLBACK: Duration = Duration::from_millis(1500);
 
-pub fn create(app: &AppHandle, boot: Boot) -> tauri::Result<WebviewWindow> {
+/// `tabs`: after an update, the tabs the previous version had open.
+pub fn create(app: &AppHandle, boot: Boot, tabs: Option<&Tabs>) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title(TITLE)
         .inner_size(1400.0, 900.0)
@@ -31,7 +33,7 @@ pub fn create(app: &AppHandle, boot: Boot) -> tauri::Result<WebviewWindow> {
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
         })
-        .initialization_script(boot_script::script(boot))
+        .initialization_script(boot_script::script(boot, tabs))
         .build()?;
     #[cfg(windows)]
     {

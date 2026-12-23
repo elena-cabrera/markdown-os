@@ -3,6 +3,7 @@
  * `window.__MDOS_BOOT__` on the window's first load, so the first frame needs no IPC; a reloaded
  * page asks for it instead.
  */
+import { Channel } from "@tauri-apps/api/core";
 import { installContextMenu } from "./desktop/context-menu.ts";
 import { shellEvents } from "./desktop/events.ts";
 import { imageUrl } from "./desktop/images.ts";
@@ -61,6 +62,10 @@ export default async function createPlatform(): Promise<Platform> {
       else void call("open_dropped", { name: file.name }).catch(() => {});
     },
     checkForUpdate: () => checkForUpdate(boot.appVersion),
+    canInstallUpdate: () => call<boolean>("can_update"),
+    downloadUpdate: (progress) =>
+      call<void>("download_update", { progress: new Channel<number | null>(progress) }),
+    installUpdate: (reopen) => call<void>("install_update", { reopen }),
     ready: () => void call("ready"),
     windowTheme: (dark) => void call("window_theme", { dark }).catch(() => {}),
     undoState: undo.editorChanged,

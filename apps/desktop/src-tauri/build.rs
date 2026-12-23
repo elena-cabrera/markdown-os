@@ -30,6 +30,9 @@ const COMMANDS: &[&str] = &[
     "context_menu",
     "undo_state",
     "window_theme",
+    "can_update",
+    "download_update",
+    "install_update",
 ];
 
 const DIST: &str = "../../../packages/app/dist/desktop";

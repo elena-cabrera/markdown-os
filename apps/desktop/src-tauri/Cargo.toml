@@ -26,10 +26,13 @@ rfd = { version = "=0.18.0", default-features = false, features = ["common-contr
 serde_json.workspace = true
 tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "common-controls-v6"] }
 tauri-plugin-opener = "=2.7.3"
+# The system's TLS and proxy settings, and no zip support: the updates are a .app.tar.gz and a setup.exe.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 url = "=2.5.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "alloc", "objc2"] }
+libc = "=0.2.192"
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPrintInfo", "NSPrintOperation", "NSView", "NSWindow", "NSResponder", "NSApplication", "NSPasteboard", "NSPasteboardItem", "NSEvent", "NSGraphicsContext"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray", "NSNotification"] }

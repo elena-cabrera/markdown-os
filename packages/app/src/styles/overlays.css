@@ -433,5 +433,20 @@
 
 .update-banner div {
   display: inline-flex;
+  flex-shrink: 0;
   gap: 8px;
+}
+
+/* Over the whole window while an update installs and the app restarts. */
+.update-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  background: var(--modal-overlay);
+  backdrop-filter: blur(2px);
+  color: var(--text);
+  font-size: 14px;
+  cursor: progress;
 }
