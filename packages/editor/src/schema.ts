@@ -28,6 +28,19 @@ const cellAttrs = {
   align: { default: null as CellAlign },
 };
 
+/** A link from a page; one whose text is its own address is a bare address, as when typed. */
+function linkAttrs(dom: HTMLElement): Attrs {
+  const href = writableUrl(dom.getAttribute("href") ?? "");
+  const title = dom.getAttribute("title");
+  const text = dom.textContent ?? "";
+  const bare =
+    !title &&
+    ((/^https?:/i.test(text) && text === href) ||
+      (/^www\./i.test(text) && `http://${text}` === href) ||
+      `mailto:${text}` === href);
+  return { href, title, kind: bare ? "bare" : "inline" };
+}
+
 function cellDom(tag: "td" | "th", attrs: Attrs): [string, Record<string, string>, 0] {
   return [tag, attrs.align ? { style: `text-align:${attrs.align}` } : {}, 0];
 }
@@ -379,10 +392,7 @@ export const schema = new Schema({
       parseDOM: [
         {
           tag: "a[href]",
-          getAttrs: (dom) => ({
-            href: writableUrl((dom as HTMLElement).getAttribute("href") ?? ""),
-            title: (dom as HTMLElement).getAttribute("title"),
-          }),
+          getAttrs: linkAttrs,
         },
       ],
       toDOM: (mark) => [

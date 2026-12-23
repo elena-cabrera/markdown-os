@@ -1,7 +1,7 @@
 import type { Node } from "prosemirror-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/markdown/index.ts";
-import { clickAfter, clickBefore, type Harness, mod, setup, type } from "./harness.ts";
+import { clickAfter, clickBefore, type Harness, mod, setup, type, waitFor } from "./harness.ts";
 
 let h: Harness;
 afterEach(() => h?.destroy());
@@ -15,12 +15,30 @@ function paste(data: Record<string, string>, files: File[] = []) {
   );
 }
 
-function copy(): string {
+function copied(): DataTransfer {
   const transfer = new DataTransfer();
   h.dom().dispatchEvent(
     new ClipboardEvent("copy", { clipboardData: transfer, bubbles: true, cancelable: true }),
   );
-  return transfer.getData("text/plain");
+  return transfer;
+}
+
+const copy = () => copied().getData("text/plain");
+
+function drop(html: string, at: HTMLElement) {
+  const transfer = new DataTransfer();
+  transfer.setData("text/html", html);
+  transfer.setData("text/plain", at.textContent ?? "");
+  const box = at.getBoundingClientRect();
+  at.dispatchEvent(
+    new DragEvent("drop", {
+      dataTransfer: transfer,
+      clientX: box.right - 1,
+      clientY: box.top + box.height / 2,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
 }
 
 describe("paste", () => {
@@ -71,6 +89,69 @@ describe("paste", () => {
     expect(h.shape()).toContain("blockquote");
     h.editor.run("undo");
     expect(h.shape()).toBe("doc(paragraph)");
+  });
+});
+
+describe("a pasted link is written as its own", () => {
+  it.each([
+    [
+      "see https://e.com end",
+      '<a href="https://e.com">click</a>',
+      "see https://e.com end[click](https://e.com)",
+    ],
+    [
+      "see <https://e.com> end",
+      '<a href="https://e.com">click</a>',
+      "see <https://e.com> end[click](https://e.com)",
+    ],
+    [
+      'see [docs](https://e.com "T") end',
+      '<a href="https://e.com">click</a>',
+      'see [docs](https://e.com "T") end[click](https://e.com)',
+    ],
+    [
+      "see [docs][r] end\n\n[r]: https://e.com",
+      '<a href="https://e.com" title="Other">click</a>',
+      'see [docs][r] end[click](https://e.com "Other")\n\n[r]: https://e.com',
+    ],
+  ])("in %j", async (source, html, expected) => {
+    h = setup(source);
+    await clickAfter(h, "end");
+    paste({ "text/html": html, "text/plain": "click" });
+    expect(await h.editor.markdown(h.session)).toBe(expected);
+  });
+
+  it("when copied in the editor and pasted next to a bare address", async () => {
+    h = setup("Read [the guide](https://e.com) first.\n\nSee https://e.com now");
+    await clickAfter(h, "first.");
+    const range = document.createRange();
+    range.selectNodeContents(h.dom().querySelector("a") as HTMLElement);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+    await waitFor(() => !h.session.state.selection.empty);
+    const data = copied();
+    await clickAfter(h, "now");
+    paste({ "text/html": data.getData("text/html"), "text/plain": data.getData("text/plain") });
+    expect(await h.editor.markdown(h.session)).toBe(
+      "Read [the guide](https://e.com) first.\n\nSee https://e.com now[the guide](https://e.com)",
+    );
+  });
+
+  it.each([
+    ["https://e.com/a", "https://e.com/a"],
+    ["http://www.e.com", "www.e.com"],
+    ["mailto:me@e.com", "me@e.com"],
+  ])("as a bare address when %s is all it says", async (href, text) => {
+    h = setup("see");
+    await clickAfter(h, "see");
+    paste({ "text/html": `: <a href="${href}">${text}</a> end`, "text/plain": `: ${text} end` });
+    expect(await h.editor.markdown(h.session)).toBe(`see: ${text} end`);
+  });
+
+  it("when dropped", async () => {
+    h = setup("see https://e.com end");
+    drop('<a href="https://e.com">click</a>', h.dom().querySelector("p") as HTMLElement);
+    expect(await h.editor.markdown(h.session)).toBe("see https://e.com end[click](https://e.com)");
   });
 });
 

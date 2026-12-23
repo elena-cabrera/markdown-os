@@ -1,4 +1,4 @@
-import type { Node } from "prosemirror-model";
+import { DOMParser, type Node } from "prosemirror-model";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { activeState, sameActive } from "./commands/active.ts";
@@ -107,7 +107,8 @@ export function createEditor({ mount, host, theme }: EditorOptions): MarkdownEdi
   const view: EditorView = new EditorView(root, {
     state: blank,
     nodeViews: nodeViews(context),
-    domParser: domParser(() => view.state),
+    domParser: domParser(() => view),
+    clipboardParser: DOMParser.fromSchema(schema),
     attributes: { class: "md-doc", "aria-label": "Document" },
     dispatchTransaction(tr) {
       const state = view.state.apply(tr);

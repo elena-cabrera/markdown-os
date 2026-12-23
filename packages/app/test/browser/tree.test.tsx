@@ -99,6 +99,36 @@ describe("focus in the tree", () => {
     await expect.poll(focusedRow).toBe("a.md");
   });
 
+  const alert = () => document.querySelector('[role="dialog"]');
+
+  /** The alert keeps focus until a key closes it, then the row has it again. */
+  async function closeAlert(key: string, row: string) {
+    await expect.poll(() => alert()?.textContent ?? "").toContain("Could not");
+    expect(alert()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard(key);
+    await expect.poll(alert).toBe(null);
+    await expect.poll(focusedRow).toBe(row);
+  }
+
+  test.each([
+    ["a.md", "{Enter}"],
+    ["b.txt", "{Escape}"],
+  ])("stays on the alert of a failed Rename to %j until it closes", async (name, key) => {
+    await mountApp({ "a.md": "", "b.md": "", "c.md": "" });
+    await menuOn("b.md", "Rename");
+    await page.getByRole("textbox", { name: "Name" }).fill(name);
+    await userEvent.keyboard("{Enter}");
+    await closeAlert(key, "b.md");
+  });
+
+  test("stays on the alert of a failed Delete until it closes", async () => {
+    const { platform } = await mountApp({ "a.md": "", "b.md": "", "c.md": "" });
+    await menuOn("b.md", "Delete");
+    platform.externalDelete("b.md");
+    await page.getByRole("button", { name: "Delete" }).click();
+    await closeAlert("{Escape}", "b.md");
+  });
+
   // WebKit scrolls a focused row back into view, so there it does not leave the view this way.
   test.skipIf(server.browser === "webkit")(
     "stays on its row when rows are added above it while it is out of view",

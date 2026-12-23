@@ -45,7 +45,8 @@ export interface WorkspacePrompts {
   replaceExisting(path: string): Promise<boolean>;
   /** With one file open, an imported file can only replace its text. Do that? */
   replaceOpen(path: string, imported: string): Promise<boolean>;
-  error(title: string, message: string): void;
+  /** Resolves once the user has closed it. */
+  error(title: string, message: string): Promise<void>;
 }
 
 /** The address bar and window title. */
@@ -196,7 +197,7 @@ export class Workspace {
       this.status.saved("Loaded");
     } catch (error) {
       this.status.error("Load failed");
-      this.deps.prompts.error("Could not open file", messageOf(error));
+      void this.deps.prompts.error("Could not open file", messageOf(error));
     } finally {
       this.loading.value = false;
     }
@@ -397,7 +398,7 @@ export class Workspace {
         const boot = await next();
         if (boot) await this.load(boot);
       } catch (error) {
-        this.deps.prompts.error("Could not open", messageOf(error));
+        void this.deps.prompts.error("Could not open", messageOf(error));
       }
     });
     return this.switching;
@@ -530,13 +531,16 @@ export class Workspace {
     if (!trimmed) return;
     const path = withMarkdownExtension(trimmed);
     if (hasNoStem(path)) {
-      this.deps.prompts.error("Could not create file", "File name must not be empty or only dots.");
+      await this.deps.prompts.error(
+        "Could not create file",
+        "File name must not be empty or only dots.",
+      );
       return;
     }
     try {
       await this.deps.platform.createDoc(path, "");
     } catch (error) {
-      this.deps.prompts.error("Could not create file", messageOf(error));
+      await this.deps.prompts.error("Could not create file", messageOf(error));
       return;
     }
     await this.refreshFiles();
@@ -548,7 +552,7 @@ export class Workspace {
     const name = newName.trim();
     const invalid = renameError(name, isFile);
     if (invalid) {
-      this.deps.prompts.error("Could not rename", invalid);
+      await this.deps.prompts.error("Could not rename", invalid);
       return path;
     }
     const target = joinPath(dirname(path), name);
@@ -558,7 +562,7 @@ export class Workspace {
     try {
       await this.deps.platform.rename(path, target);
     } catch (error) {
-      this.deps.prompts.error("Could not rename", messageOf(error));
+      await this.deps.prompts.error("Could not rename", messageOf(error));
       return path;
     }
     batch(() => {
@@ -576,7 +580,7 @@ export class Workspace {
     try {
       await this.deps.platform.deleteDoc(path);
     } catch (error) {
-      this.deps.prompts.error("Could not delete file", messageOf(error));
+      await this.deps.prompts.error("Could not delete file", messageOf(error));
       return;
     }
     if (doc) this.discard(doc);
@@ -598,7 +602,7 @@ export class Workspace {
       }
     } catch (error) {
       this.status.error("Markdown import failed");
-      this.deps.prompts.error("Could not import", messageOf(error));
+      void this.deps.prompts.error("Could not import", messageOf(error));
       await this.refreshFiles();
       return;
     }
@@ -618,7 +622,7 @@ export class Workspace {
       this.applyDisk(doc, { path: doc.path.value, text, revision });
     } catch (error) {
       this.status.error("Markdown import failed");
-      this.deps.prompts.error("Could not import", messageOf(error));
+      void this.deps.prompts.error("Could not import", messageOf(error));
       return;
     }
     this.status.saved("Markdown imported");

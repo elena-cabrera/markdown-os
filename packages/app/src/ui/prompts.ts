@@ -61,8 +61,6 @@ export function dialogPrompts(dialogs: Dialogs): WorkspacePrompts {
         confirmLabel: "Replace",
         danger: true,
       }),
-    error: (title, message) => {
-      void dialogs.alert(title, message);
-    },
+    error: (title, message) => dialogs.alert(title, message),
   };
 }
