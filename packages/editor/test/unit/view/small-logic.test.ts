@@ -1,7 +1,9 @@
+import core from "highlight.js/lib/core";
 import { describe, expect, it } from "vitest";
 import { isRichHtml, looksLikeMarkdown } from "../../../src/clipboard/detect.ts";
 import { languageName, languageNames } from "../../../src/view/languages.ts";
-import { highlightCode, tokensFromHtml } from "../../../src/view/lazy/highlight.ts";
+import { tokensFromHtml } from "../../../src/view/lazy/highlight.ts";
+import { loadLanguage, withEmbedded } from "../../../src/view/lazy/languages.ts";
 import { isAllowedHref, isExternalHref } from "../../../src/view/urls.ts";
 
 describe("looksLikeMarkdown", () => {
@@ -79,7 +81,37 @@ describe("languageName", () => {
 
   it("covers more than 100 languages, each with a grammar that loads", async () => {
     expect(languageNames.length).toBeGreaterThan(100);
-    for (const name of languageNames)
-      expect(await highlightCode("x = 1", name), name).toBeInstanceOf(Array);
+    for (const name of languageNames) expect(await loadLanguage(name), name).toBeTypeOf("function");
+  });
+
+  it("loads with a language every other one its grammar hands code to", async () => {
+    for (const name of languageNames) {
+      const grammar = (await loadLanguage(name))(core.newInstance());
+      const loaded: string[] = withEmbedded(name);
+      const seen = new Set<unknown>();
+      const visit = (value: unknown) => {
+        if (!value || typeof value !== "object" || value instanceof RegExp || seen.has(value))
+          return;
+        seen.add(value);
+        for (const [key, inner] of Object.entries(value)) {
+          // A list is a choice highlight.js guesses from; it guesses among what is there.
+          if (key === "subLanguage" && typeof inner === "string")
+            expect(loaded, name).toContain(inner);
+          else visit(inner);
+        }
+      };
+      visit(grammar);
+    }
+  });
+
+  it("highlights the code inside a template", async () => {
+    const hljs = core.newInstance();
+    for (const name of withEmbedded("php-template"))
+      hljs.registerLanguage(name, await loadLanguage(name));
+    const { value } = hljs.highlight('<p class="a"><?php echo 1; ?></p>', {
+      language: "php-template",
+    });
+    expect(value).toContain('<span class="hljs-name">p</span>');
+    expect(value).toContain('<span class="hljs-keyword">echo</span>');
   });
 });

@@ -1,6 +1,6 @@
 import type { HLJSApi } from "highlight.js";
 import type { LanguageName } from "../languages.ts";
-import { loadLanguage } from "./languages.ts";
+import { loadLanguage, withEmbedded } from "./languages.ts";
 
 /** A highlighted range of a code block's text, with highlight.js class names. */
 export interface Token {
@@ -10,20 +10,25 @@ export interface Token {
 }
 
 let core: Promise<HLJSApi> | null = null;
-const registered = new Map<LanguageName, Promise<HLJSApi>>();
+const registered = new Map<LanguageName, Promise<void>>();
 
-/** highlight.js core with `name` registered. Both load on first use. */
-function highlighterFor(name: LanguageName): Promise<HLJSApi> {
+/** highlight.js core with `name`, and what its code can hold, registered. All load on first use. */
+async function highlighterFor(name: LanguageName): Promise<HLJSApi> {
   core ??= import("highlight.js/lib/core").then((module) => module.default);
-  let ready = registered.get(name);
-  if (!ready) {
-    ready = Promise.all([core, loadLanguage(name)]).then(([hljs, language]) => {
-      hljs.registerLanguage(name, language);
-      return hljs;
-    });
-    registered.set(name, ready);
-  }
-  return ready;
+  const hljs = core;
+  await Promise.all(
+    withEmbedded(name).map((language) => {
+      let ready = registered.get(language);
+      if (!ready) {
+        ready = Promise.all([hljs, loadLanguage(language)]).then(([api, grammar]) =>
+          api.registerLanguage(language, grammar),
+        );
+        registered.set(language, ready);
+      }
+      return ready;
+    }),
+  );
+  return hljs;
 }
 
 /** Highlight `code` as language `name` (a canonical name from `languageName`). */

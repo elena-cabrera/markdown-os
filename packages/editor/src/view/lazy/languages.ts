@@ -191,6 +191,48 @@ const loaders: Record<LanguageName, Loader> = {
   zephir: () => import("highlight.js/lib/languages/zephir"),
 };
 
+/** Languages whose code can hold code in others, which highlight.js leaves plain when missing. */
+const embedded: Partial<Record<LanguageName, LanguageName[]>> = {
+  asciidoc: ["xml"],
+  "clojure-repl": ["clojure"],
+  coffeescript: ["javascript"],
+  cos: ["sql", "javascript", "xml"],
+  dart: ["markdown"],
+  django: ["xml"],
+  dockerfile: ["bash"],
+  dust: ["xml"],
+  erb: ["xml", "ruby"],
+  haml: ["ruby"],
+  handlebars: ["xml"],
+  javascript: ["xml", "css", "graphql"],
+  "julia-repl": ["julia"],
+  livescript: ["javascript"],
+  markdown: ["xml"],
+  mojolicious: ["xml", "perl"],
+  nix: ["markdown"],
+  "node-repl": ["javascript"],
+  parser3: ["xml"],
+  perl: ["mojolicious"],
+  "php-template": ["xml", "php"],
+  "python-repl": ["python"],
+  qml: ["xml"],
+  shell: ["bash"],
+  tap: ["yaml"],
+  twig: ["xml"],
+  typescript: ["xml", "css", "graphql"],
+  "vbscript-html": ["xml", "vbscript"],
+  xml: ["css", "javascript"],
+  xquery: ["xml"],
+  yaml: ["ruby"],
+};
+
+/** `name` and every language its code can hold, directly or inside another. */
+export function withEmbedded(name: LanguageName): LanguageName[] {
+  const all = new Set([name]);
+  for (const language of all) for (const inner of embedded[language] ?? []) all.add(inner);
+  return [...all];
+}
+
 export function loadLanguage(name: LanguageName): Promise<LanguageFn> {
   return loaders[name]().then((module) => module.default);
 }
