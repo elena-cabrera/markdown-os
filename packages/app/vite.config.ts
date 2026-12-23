@@ -12,6 +12,7 @@ const { version } = JSON.parse(
 
 export default defineConfig(({ mode }) => {
   const kind = kinds.find((k) => k === mode) ?? "web";
+  const noUrlCodec = fileURLToPath(new URL("./no-url-codec.ts", import.meta.url));
   return {
     root: fileURLToPath(new URL(".", import.meta.url)),
     base: kind === "web" ? "/app/" : "/",
@@ -19,6 +20,8 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "#platform": fileURLToPath(new URL(`./src/platform/${kind}.ts`, import.meta.url)),
+        mdurl: noUrlCodec,
+        "punycode.js": noUrlCodec,
       },
     },
     plugins: [inlineScriptHashesPlugin()],
